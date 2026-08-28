@@ -2,11 +2,6 @@
 
 🇩🇪 **[Diese Dokumentation auf Deutsch →](../de/README.md)**
 
-> ⚠️ **Public beta (v0.5.0).** This release is a public beta for a limited
-> number of friendly‑user testers. It works, but expect rough edges, breaking
-> changes between updates, and the occasional need to re‑link Alexa. Feedback
-> is very welcome.
-
 Control your **Loxone** home automation by voice through **Amazon Alexa** —
 "Alexa, turn off the living-room lights", "Alexa, set the bedroom to 21 degrees",
 "Alexa, close the blinds".
@@ -43,15 +38,22 @@ flowchart LR
 
 | Area | What you get |
 |------|--------------|
-| Lighting | On/off, dimming, colour, colour temperature, light scenes |
-| Shading | Blinds, shutters, windows, gates — set position by voice |
-| Climate | Room controller / AC: set target temperature, mode, fan speed |
-| Ventilation | On/off, speed, mode (timed override) |
-| Audio | Loxone Music Server zones: volume, mute, play/pause, source |
-| Scenes | Loxone push-buttons & sequences as Alexa Scenes / Routines |
-| Sensors | Presence, window/contact, temperature, humidity (read-only) |
+| Lighting | Switches, dimmers and RGB / tunable-white outputs: on/off, brightness, colour, colour temperature — plus the **light moods** of a Lighting Controller, by name |
+| Shading & openings | Blinds, shutters, awnings, automatic windows and gates: "open", "close", "raise", "lower" — or an exact position |
+| Climate | Intelligent Room Controller and AC Control: target temperature, heat / cool / auto, fan speed, plus the measured room temperature (and humidity where an input is wired) |
+| Ventilation | On/off, speed and mode — applied as a timed manual override, so the block falls back to its own automatic logic afterwards |
+| Audio | MusicServer zones: volume, mute, play/pause, next/previous, shuffle and **zone favorites by name**. Audioserver zones: the same, minus favorites — Loxone does not publish that list (see [audio.md](audio.md)) |
+| Scenes & triggers | Pushbuttons, staircase / comfort timer switches and Sequencer programs as Alexa **Scenes** — stateless, so a Routine can re-fire them as often as you like |
+| Modes & values | Radio buttons (named outputs), Sequencer programs, sliders and +/− value selectors: "set *name* to *option*", or to a number inside the control's own range |
+| Sensors *(read-only)* | Presence / motion, door and window contacts, the Door and Window Monitor, temperature, humidity, and any digital or analog Loxone status — with your own wording if "open / closed" is not the right vocabulary |
+| Status feedback | Changes are reported to Alexa on their own: the Alexa app shows the current state, and **Routines can trigger on it** |
 | Presence → Loxone | Use an Echo's own person/occupancy detection as a Routine trigger to drive a Loxone state — anonymously, or per person via Visual ID |
-| Safety controls | Master off switch, "pause while a Virtual Status is on" gate, garage doors that require a spoken code before opening |
+| Safety controls | Master off switch, "pause while a Virtual Status is on" gate, garage doors that require a spoken code before opening, and one click to invalidate every pairing |
+| Miniserver connection | A permanent live connection by default, or a **polling mode** for Miniservers that are unhappy with long-lived connections |
+| Languages | Web UI, account-linking pages and the vocabulary Alexa learns: English, German, French, Italian, Spanish and Dutch |
+
+Which Loxone function block becomes what on the Alexa side — and what each
+choice costs you — is listed in full in [devices.md](devices.md).
 
 ---
 

@@ -38,15 +38,22 @@ flowchart LR
 
 | Bereich | Was du bekommst |
 |---------|-----------------|
-| Beleuchtung | Ein/Aus, Dimmen, Farbe, Farbtemperatur, Lichtszenen |
-| Beschattung | Jalousien, Rollläden, Fenster, Tore — Position per Sprache |
-| Klima | Raumregler / Klimaanlage: Zieltemperatur, Modus, Lüfterstufe |
-| Lüftung | Ein/Aus, Stufe, Modus (zeitlich begrenzte Übersteuerung) |
-| Audio | Loxone-Music-Server-Zonen: Lautstärke, Stumm, Play/Pause, Quelle |
-| Szenen | Loxone-Taster & Sequenzen als Alexa-Szenen / -Routinen |
-| Sensoren | Präsenz, Fenster/Kontakt, Temperatur, Feuchte (nur lesend) |
+| Beleuchtung | Schalter, Dimmer und RGB-/Tunable-White-Ausgänge: Ein/Aus, Helligkeit, Farbe, Farbtemperatur — dazu die **Lichtstimmungen** eines Lichtsteuerbausteins per Namen |
+| Beschattung & Öffnungen | Jalousien, Rollläden, Markisen, automatische Fenster und Tore: „öffnen", „schließen", „auf", „zu" — oder eine genaue Position |
+| Klima | Intelligenter Raumregler und AC-Steuerung: Zieltemperatur, Heizen/Kühlen/Automatik, Lüfterstufe, dazu die gemessene Raumtemperatur (und Feuchte, sofern ein Eingang verdrahtet ist) |
+| Lüftung | Ein/Aus, Stufe und Modus — als zeitlich begrenzte manuelle Übersteuerung; danach übernimmt wieder die Automatik des Bausteins |
+| Audio | MusicServer-Zonen: Lautstärke, Stumm, Play/Pause, Vor/Zurück, Zufallswiedergabe und **Zonen-Favoriten per Namen**. Audioserver-Zonen: dasselbe ohne Favoriten — Loxone veröffentlicht diese Liste nicht (siehe [audio.md](audio.md)) |
+| Szenen & Auslöser | Taster, Treppenhaus-/Komfortschalter und Sequenzer-Programme als Alexa-**Szenen** — zustandslos, eine Routine kann sie also beliebig oft erneut auslösen |
+| Modi & Werte | Radiobuttons (benannte Ausgänge), Sequenzer-Programme, Schieberegler und +/−-Wertgeber: „stelle *Name* auf *Option*" oder auf eine Zahl im Wertebereich des Controls |
+| Sensoren *(nur lesend)* | Präsenz/Bewegung, Tür- und Fensterkontakte, der Tür- und Fenstermelder, Temperatur, Feuchte und jeder digitale oder analoge Loxone-Status — mit eigenen Bezeichnungen, falls „offen/geschlossen" nicht das passende Vokabular ist |
+| Statusrückmeldung | Änderungen werden von selbst an Alexa gemeldet: Die Alexa-App zeigt den aktuellen Zustand, und **Routinen können darauf reagieren** |
 | Anwesenheit → Loxone | Die geräteeigene Personen-/Belegungserkennung eines Echo als Routinen-Auslöser nutzen, um einen Loxone-Zustand zu setzen — anonym oder pro Person via Visual ID |
-| Sicherheits­schalter | Haupt-Aus-Schalter, „Pause wenn Virtual Status aktiv", Garagentore mit Sprachcode-Abfrage vor dem Öffnen |
+| Sicherheitsschalter | Haupt-Aus-Schalter, „Pause wenn Virtual Status aktiv", Garagentore mit Sprachcode-Abfrage vor dem Öffnen und das Verwerfen aller Kopplungen per Klick |
+| Miniserver-Verbindung | Standardmäßig eine permanente Live-Verbindung — alternativ ein **Polling-Modus** für Miniserver, die mit dauerhaften Verbindungen nicht zurechtkommen |
+| Sprachen | Web-UI, Kontoverknüpfungs-Seiten und das Vokabular, das Alexa lernt: Englisch, Deutsch, Französisch, Italienisch, Spanisch und Niederländisch |
+
+Welcher Loxone-Baustein auf der Alexa-Seite was wird — und was dich die
+jeweilige Wahl kostet — steht vollständig in [devices.md](devices.md).
 
 ---
 
