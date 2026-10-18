@@ -6,6 +6,7 @@ const {
   DirectiveRouter,
   IMPLEMENTED_CAPABILITIES,
   parseSceneList,
+  advertisableModes,
   garageModeFromPosition,
 } = require('../src/directive-router');
 
@@ -2864,6 +2865,57 @@ function newRouter(endpoints, opts) {
     const modes = mc?.configuration?.supportedModes || [];
     eq(modes.length, 3, 'three scenes advertised');
     eq(modes[0]?.value, '1', 'first scene id');
+  });
+
+  // Regression — issue #2: Loxone Config hides unused scenes by naming them
+  // "-". Seven identical "-" mode names made Alexa reject the whole
+  // Discover.Response, so none of the user's devices registered.
+  await test('LightController v1 Discovery: "-" (hidden) scenes are not advertised', async () => {
+    const env = lightControllerV1Env({
+      sceneListText: '1="Bewegung",2="-",3="-",4="-",5="-",6="-",7="-",8="-"',
+    });
+    const { router } = newRouter(env.endpoints, env);
+    const resp = await router.handle({
+      header: { namespace: 'Alexa.Discovery', name: 'Discover', payloadVersion: '3', messageId: 'lc2h' },
+      payload: { scope: { type: 'BearerToken', token: 't' } },
+    });
+    const ep = resp?.event?.payload?.endpoints?.[0];
+    const mc = ep?.capabilities?.find((c) => c.interface === 'Alexa.ModeController');
+    const modes = mc?.configuration?.supportedModes || [];
+    eq(modes.length, 1, 'only the real scene is advertised');
+    eq(modes[0]?.value, '1', 'Bewegung keeps its scene id');
+  });
+
+  await test('LightController v1 Discovery: only hidden scenes → no ModeController', async () => {
+    const env = lightControllerV1Env({ sceneListText: '1="-",2="-"' });
+    const { router } = newRouter(env.endpoints, env);
+    const resp = await router.handle({
+      header: { namespace: 'Alexa.Discovery', name: 'Discover', payloadVersion: '3', messageId: 'lc2n' },
+      payload: { scope: { type: 'BearerToken', token: 't' } },
+    });
+    const ep = resp?.event?.payload?.endpoints?.[0];
+    check(!!ep?.capabilities?.find((c) => c.interface === 'Alexa.PowerController'),
+      'still declares PowerController');
+    check(!ep?.capabilities?.find((c) => c.interface === 'Alexa.ModeController'),
+      'omits ModeController with nothing to advertise');
+  });
+
+  await test('advertisableModes: drops hidden/blank names and case/space duplicates', () => {
+    const { kept, dropped } = advertisableModes([
+      { id: 1, name: 'Lesen' },
+      { id: 2, name: '-' },
+      { id: 3, name: ' --- ' },
+      { id: 4, name: '   ' },
+      { id: 5, name: 'lesen ' },
+      { id: 6, name: 'Film  Abend' },
+      { id: 7, name: 'film abend' },
+      { id: 8, name: 'Hell' },
+    ]);
+    eq(kept.map((m) => m.id).join(','), '1,6,8', 'first of each name survives, order kept');
+    eq(kept[0].name, 'Lesen', 'kept names are trimmed');
+    eq(dropped.filter((d) => d.reason === 'hidden').length, 3, 'three hidden');
+    eq(dropped.filter((d) => d.reason === 'duplicate').length, 2, 'two duplicates');
+    eq(advertisableModes(null).kept.length, 0, 'null input → empty');
   });
 
   await test('LightController v1 TurnOn → lowercase "on" command', async () => {

@@ -1256,9 +1256,14 @@ class DirectiveRouter {
       // and the instance string accordingly so directives can dispatch.
       const control = this.structureCache?.getControl(endpoint.uuid);
       const isV1 = control?.type === 'LightController';
-      const modes = isV1 ? this._resolveScenes(endpoint) : this._resolveMoods(endpoint);
+      const { kept: modes, dropped } = advertisableModes(
+        isV1 ? this._resolveScenes(endpoint) : this._resolveMoods(endpoint));
+      if (dropped.length > 0) {
+        this.log.info({ endpointId: endpoint.endpointId, dropped },
+          'ModeController: not advertising hidden ("-") or duplicate scene names');
+      }
       const instance = isV1 ? MODE_INSTANCE_LIGHT_SCENE : MODE_INSTANCE;
-      if (modes && modes.length > 0) {
+      if (modes.length > 0) {
         caps.push({
           type: 'AlexaInterface',
           interface: 'Alexa.ModeController',
@@ -4831,6 +4836,37 @@ function parseSceneList(text) {
   return out;
 }
 
+// Reduce a Loxone mood/scene list ([{id, name}]) to the modes that are safe
+// to advertise as Alexa ModeController supportedModes. Alexa rejects a
+// Discover.Response when two modes of one controller share a friendlyName,
+// and it does so silently and for the WHOLE response, so one bad light
+// takes every device of the user down with it (issue #2). Loxone produces
+// exactly that: Loxone Config hides an unused LightController scene by
+// naming it "-", so an 8-scene controller with one real scene ships seven
+// "-" entries. Dash-only (and blank) names are dropped as hidden; of names
+// that differ only in case or whitespace, the first one wins.
+// Returns { kept, dropped } — dropped carries a reason for the log line.
+function advertisableModes(modes) {
+  const kept = [];
+  const dropped = [];
+  const seen = new Set();
+  for (const m of Array.isArray(modes) ? modes : []) {
+    const name = typeof m?.name === 'string' ? m.name.trim() : '';
+    const key = name.replace(/\s+/g, ' ').toLowerCase();
+    if (!key || /^-+$/.test(key)) {
+      dropped.push({ id: m?.id, name, reason: 'hidden' });
+      continue;
+    }
+    if (seen.has(key)) {
+      dropped.push({ id: m.id, name, reason: 'duplicate' });
+      continue;
+    }
+    seen.add(key);
+    kept.push({ id: m.id, name });
+  }
+  return { kept, dropped };
+}
+
 // Apply the per-device polarity inversion to a binary sensor reading.
 // Sensors (MotionSensor / ContactSensor) carry a single per-endpoint
 // boolean `sensorPolarityInverted`; when true, DETECTED ↔ NOT_DETECTED
@@ -4874,6 +4910,7 @@ module.exports = {
   DirectiveRouter,
   parseActiveMoods,
   parseSceneList,
+  advertisableModes,
   parseColorState,
   // Dimmer position↔brightness scaling — state-reporter reuses dimmerToBrightness
   // so the push ChangeReport matches the pull ReportState exactly.

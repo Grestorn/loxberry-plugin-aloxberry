@@ -36,6 +36,16 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
   and German) — the two options side by side, how to set the code up, what you
   give up, and what the code does *not* cover.
 
+### Fixed
+- **A LightController with hidden scenes no longer breaks discovery for all
+  devices.** Loxone Config hides an unused scene by naming it `-`, and the
+  plugin used to pass those names on to Alexa as scene names. Alexa rejects
+  a device list in which one light has several scenes with the same name,
+  and it does so silently and for *every* device, so nothing got discovered.
+  Scenes named `-` (and duplicate scene or mood names) are now left out of
+  the scene list Alexa sees; the daemon log names each one it skipped.
+  ([#2](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/2))
+
 ## [1.3.0] — 2026-08-21
 
 ### Fixed
