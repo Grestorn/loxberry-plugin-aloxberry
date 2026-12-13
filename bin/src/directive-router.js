@@ -1269,7 +1269,7 @@ class DirectiveRouter {
         isV1 ? this._resolveScenes(endpoint) : this._resolveMoods(endpoint));
       if (dropped.length > 0) {
         this.log.info({ endpointId: endpoint.endpointId, dropped },
-          'ModeController: not advertising hidden ("-") or duplicate scene names');
+          'ModeController: not advertising hidden ("-"), unspeakable or duplicate scene names');
       }
       const instance = isV1 ? MODE_INSTANCE_LIGHT_SCENE : MODE_INSTANCE;
       if (modes.length > 0) {
@@ -4874,6 +4874,20 @@ function summarizeDiscovery(endpoints) {
   });
 }
 
+// Fold a mode name to how Alexa would hear it, for duplicate detection:
+// strip accents (NFD, drop combining marks), turn punctuation and symbols
+// into spaces (so "Licht-an" == "Licht an"), collapse whitespace, lowercase.
+// Characters without a decomposition (ß, ø, ł) are left as they are.
+function spokenNameKey(name) {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 // Reduce a Loxone mood/scene list ([{id, name}]) to the modes that are safe
 // to advertise as Alexa ModeController supportedModes. Alexa rejects a
 // Discover.Response when two modes of one controller share a friendlyName,
@@ -4881,8 +4895,13 @@ function summarizeDiscovery(endpoints) {
 // takes every device of the user down with it (issue #2). Loxone produces
 // exactly that: Loxone Config hides an unused LightController scene by
 // naming it "-", so an 8-scene controller with one real scene ships seven
-// "-" entries. Dash-only (and blank) names are dropped as hidden; of names
-// that differ only in case or whitespace, the first one wins.
+// "-" entries. Dash-only (and blank) names are dropped as hidden. Names that
+// are spoken alike — differing only in case, whitespace, punctuation,
+// symbols or accents ("Licht an" / "Licht an!" / "Licht-An", "Café" /
+// "Cafe") — count as duplicates and the first one wins. A name with no
+// speakable character left (e.g. "!!" or "*") is dropped as unspeakable.
+// The advertised name stays the original (trimmed) text; only the
+// comparison key is folded.
 // Returns { kept, dropped } — dropped carries a reason for the log line.
 function advertisableModes(modes) {
   const kept = [];
@@ -4890,9 +4909,13 @@ function advertisableModes(modes) {
   const seen = new Set();
   for (const m of Array.isArray(modes) ? modes : []) {
     const name = typeof m?.name === 'string' ? m.name.trim() : '';
-    const key = name.replace(/\s+/g, ' ').toLowerCase();
-    if (!key || /^-+$/.test(key)) {
+    if (!name || /^-+$/.test(name)) {
       dropped.push({ id: m?.id, name, reason: 'hidden' });
+      continue;
+    }
+    const key = spokenNameKey(name);
+    if (!key) {
+      dropped.push({ id: m?.id, name, reason: 'unspeakable' });
       continue;
     }
     if (seen.has(key)) {

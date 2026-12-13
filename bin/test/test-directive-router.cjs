@@ -2954,6 +2954,32 @@ function newRouter(endpoints, opts) {
     eq(advertisableModes(null).kept.length, 0, 'null input → empty');
   });
 
+  await test('advertisableModes: punctuation, symbols and accents fold into duplicates', () => {
+    const { kept, dropped } = advertisableModes([
+      { id: 1, name: 'Licht an' },
+      { id: 2, name: 'Licht an!' },
+      { id: 3, name: 'Licht-An' },
+      { id: 4, name: 'Café' },
+      { id: 5, name: 'Cafe' },
+      { id: 6, name: 'Café' },          // decomposed é, same as 4
+      { id: 7, name: 'Kino + Popcorn' },
+      { id: 8, name: 'Kino Popcorn' },
+      { id: 9, name: '!!' },
+      { id: 10, name: '- -' },
+      { id: 11, name: 'Straße' },             // ß has no decomposition: kept
+      { id: 12, name: 'Strasse' },
+      { id: 13, name: 'Lesen 2' },            // digits are speakable
+      { id: 14, name: 'Lesen' },
+    ]);
+    eq(kept.map((m) => m.id).join(','), '1,4,7,11,12,13,14', 'first spelling of each spoken name survives');
+    eq(kept.find((m) => m.id === 4)?.name, 'Café', 'advertised name keeps its accent');
+    eq(kept.find((m) => m.id === 1)?.name, 'Licht an', 'advertised name is the original text');
+    eq(dropped.filter((d) => d.reason === 'duplicate').map((d) => d.id).join(','), '2,3,5,6,8',
+      'spoken-alike variants dropped as duplicates');
+    eq(dropped.filter((d) => d.reason === 'unspeakable').map((d) => d.id).join(','), '9,10',
+      'names with nothing speakable dropped as unspeakable');
+  });
+
   await test('LightController v1 TurnOn → lowercase "on" command', async () => {
     const env = lightControllerV1Env();
     const { router, mock } = newRouter(env.endpoints, env);
