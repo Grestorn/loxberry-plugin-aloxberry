@@ -2867,6 +2867,42 @@ function newRouter(endpoints, opts) {
     eq(modes[0]?.value, '1', 'first scene id');
   });
 
+  // Alexa drops an invalid Discover.Response silently, so the daemon log is
+  // the only record of what was offered: summary at INFO, payload at DEBUG.
+  await test('Discovery logs a Discover.Response summary (INFO) and full payload (DEBUG)', async () => {
+    const env = lightControllerV1Env({ sceneListText: '1="Reading",5="Bright"' });
+    const lines = [];
+    const capture = {
+      debug: (o, m) => lines.push({ level: 'debug', o, m }),
+      info:  (o, m) => lines.push({ level: 'info', o, m }),
+      warn() {}, error() {},
+      child() { return this; },
+    };
+    const router = new DirectiveRouter({
+      loxoneCommand: new MockLoxoneCommand(),
+      endpoints: env.endpoints,
+      log: capture,
+      structureCache: env.structureCache,
+      stateCache: env.stateCache,
+    });
+    const resp = await router.handle({
+      header: { namespace: 'Alexa.Discovery', name: 'Discover', payloadVersion: '3', messageId: 'lc2log' },
+      payload: { scope: { type: 'BearerToken', token: 't' } },
+    });
+    const info = lines.find((l) => l.level === 'info' && l.m === 'Discover.Response sent');
+    check(!!info, 'INFO summary line emitted');
+    eq(info?.o?.count, 1, 'summary carries endpoint count');
+    const ep = info?.o?.endpoints?.[0];
+    eq(ep?.endpointId, resp.event.payload.endpoints[0].endpointId, 'summary endpointId matches response');
+    check(ep?.capabilities?.includes('Alexa.ModeController(Aloxberry.LightScene)'),
+      'capability listed with instance', JSON.stringify(ep?.capabilities));
+    check(!ep?.capabilities?.includes('Alexa'), 'base Alexa interface omitted');
+    eq(JSON.stringify(ep?.modes?.['Alexa.ModeController(Aloxberry.LightScene)']),
+      JSON.stringify(['1=Reading', '5=Bright']), 'modes listed as value=name');
+    const dbg = lines.find((l) => l.level === 'debug' && l.m === 'Discover.Response payload');
+    check(dbg?.o?.response === resp, 'DEBUG line carries the exact response object');
+  });
+
   // Regression — issue #2: Loxone Config hides unused scenes by naming them
   // "-". Seven identical "-" mode names made Alexa reject the whole
   // Discover.Response, so none of the user's devices registered.

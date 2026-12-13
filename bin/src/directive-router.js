@@ -785,7 +785,16 @@ class DirectiveRouter {
       displayCategories: e.displayCategories || ['SWITCH'],
       capabilities: this._capabilitiesFor(e),
     }));
-    return discoveryResponse(endpoints);
+    const response = discoveryResponse(endpoints);
+    // Alexa rejects an invalid Discover.Response silently and for the WHOLE
+    // list ("no devices found"), and the Lambda only logs the success path
+    // at DEBUG. So the daemon log is the one place a user report can show
+    // what Alexa was actually offered: a compact per-endpoint summary at
+    // INFO (default level), the full payload at DEBUG.
+    this.log.info({ count: endpoints.length, endpoints: summarizeDiscovery(endpoints) },
+      'Discover.Response sent');
+    this.log.debug({ response }, 'Discover.Response payload');
+    return response;
   }
 
   _capabilitiesFor(endpoint) {
@@ -4834,6 +4843,35 @@ function parseSceneList(text) {
     out.push({ id, name });
   }
   return out;
+}
+
+// One log-friendly line per Discovery endpoint: id, name, categories, and
+// each capability as `Interface` or `Interface(instance)`. ModeController
+// capabilities also list their modes as `value=name` (first friendlyName),
+// because a bad mode name is the usual reason Alexa drops the whole list.
+function summarizeDiscovery(endpoints) {
+  return endpoints.map((e) => {
+    const modes = {};
+    const caps = (e.capabilities || [])
+      .filter((c) => c.interface !== 'Alexa')
+      .map((c) => {
+        const id = c.instance ? `${c.interface}(${c.instance})` : c.interface;
+        const supported = c.configuration?.supportedModes;
+        if (c.interface === 'Alexa.ModeController' && Array.isArray(supported)) {
+          modes[id] = supported.map((m) =>
+            `${m.value}=${m.modeResources?.friendlyNames?.[0]?.value?.text ?? '?'}`);
+        }
+        return id;
+      });
+    const line = {
+      endpointId: e.endpointId,
+      friendlyName: e.friendlyName,
+      displayCategories: e.displayCategories,
+      capabilities: caps,
+    };
+    if (Object.keys(modes).length > 0) line.modes = modes;
+    return line;
+  });
 }
 
 // Reduce a Loxone mood/scene list ([{id, name}]) to the modes that are safe
