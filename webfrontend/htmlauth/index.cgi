@@ -153,6 +153,13 @@ elsif ($action eq 'pair') {
         $flash_kind = 'error';
     }
 }
+elsif ($action eq 'kill_pairings' && ($cgi->param('confirm_reset') // '') ne '1') {
+    # The template's checkbox is `required`, so a browser never gets here;
+    # this guards scripted or crafted POSTs. Rotating the identity breaks
+    # every Alexa link, so it must never happen without the explicit tick.
+    $flash      = $L{'DANGER.ACK_MISSING'} || 'Nothing was reset: tick the confirmation box first.';
+    $flash_kind = 'error';
+}
 elsif ($action eq 'kill_pairings') {
     my $res = daemon_post('/reset-pairings');
     if ($res->{ok}) {

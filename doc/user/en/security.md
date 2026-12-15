@@ -71,7 +71,7 @@ The *Devices* tab gives you hard stops, not buried settings:
 | **Alexa integration active** (master switch) | When off, the plugin **cuts all bridge communication**. Alexa cannot reach this LoxBerry at all until you turn it back on. |
 | **Pause Alexa commands while a Virtual Status is on** | While the Loxone **Virtual Status** you select is On, Alexa **commands to the Miniserver are blocked**, while status still flows back. A safe one‑way mode. See §7a for how to wire it. |
 | **Per‑device "Enabled" checkbox** | Hides a single device from Alexa without losing its configuration. |
-| **"Kill all Alexa pairings"** (danger zone) | Generates a fresh plugin identity. **Every existing Alexa link instantly stops working** and must be re‑linked from the Alexa app — your emergency "disconnect everything" button. |
+| **"Kill all Alexa pairings"** (danger zone) | Generates a fresh plugin identity. **Every existing Alexa link instantly stops working** and must be re‑linked from the Alexa app — your emergency "disconnect everything" button. It is **not** a troubleshooting step: it does not help when Alexa finds no devices or commands do not arrive, and it changes your Plugin ID, so support can no longer match your logs. |
 
 ## 6a. Best practice: the "disable Alexa control" Virtual Status
 

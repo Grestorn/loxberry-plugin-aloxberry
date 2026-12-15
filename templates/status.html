@@ -379,18 +379,47 @@
 <!-- ============================================================ -->
 <!-- Danger zone                                                  -->
 <!-- ============================================================ -->
+<!-- Collapsed by default: resetting the identity looks like a "try this    -->
+<!-- when stuck" button, but it never fixes discovery or command problems. -->
+<!-- It only breaks every link, clears Active pairings and changes the     -->
+<!-- Plugin ID, which also breaks support's ability to follow the logs.    -->
 <div class="ax-card" style="border-color: #e0a0a0;">
-  <h2 style="color:#882020;"><TMPL_VAR NAME=DANGER.SECTION></h2>
-  <p><TMPL_VAR NAME=DANGER.EXPLAIN></p>
-  <form method="POST"
-        onsubmit="return confirm('<TMPL_VAR NAME=DANGER.CONFIRM ESCAPE=JS>');">
-    <input type="hidden" name="page" value="status">
-    <input type="hidden" name="action" value="kill_pairings">
-    <input type="hidden" name="csrf" value="<TMPL_VAR CSRF_TOKEN>">
-    <button type="submit" class="ax-btn ax-btn-danger"
-            <TMPL_UNLESS DAEMON_RUNNING>disabled title="<TMPL_VAR NAME=DAEMON.NOT_LISTENING ESCAPE=HTML>"</TMPL_UNLESS>>
-      <TMPL_VAR NAME=DANGER.BTN>
-    </button>
-  </form>
+  <details>
+    <summary style="cursor: pointer;">
+      <h2 style="color:#882020; display: inline;"><TMPL_VAR NAME=DANGER.SECTION></h2>
+      <span class="ax-hint" style="margin-left: 0.6rem;"><TMPL_VAR NAME=DANGER.SUMMARY_HINT></span>
+    </summary>
+    <p style="margin-top: 0.75rem;"><TMPL_VAR NAME=DANGER.EXPLAIN></p>
+    <p style="margin-bottom: 0.25rem;"><strong><TMPL_VAR NAME=DANGER.NOT_FOR_TITLE></strong></p>
+    <ul style="margin-top: 0;">
+      <li><TMPL_VAR NAME=DANGER.NOT_FOR_1></li>
+      <li><TMPL_VAR NAME=DANGER.NOT_FOR_2></li>
+    </ul>
+    <p style="margin-bottom: 0.25rem;"><strong><TMPL_VAR NAME=DANGER.USE_ONLY_TITLE></strong></p>
+    <ul style="margin-top: 0;">
+      <li><TMPL_VAR NAME=DANGER.USE_ONLY_1></li>
+      <li><TMPL_VAR NAME=DANGER.USE_ONLY_2></li>
+    </ul>
+    <TMPL_IF USER_ID>
+      <p class="ax-hint"><TMPL_VAR NAME=DANGER.CURRENT_ID>
+        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace;"><TMPL_VAR USER_ID ESCAPE=HTML></span>
+      </p>
+    </TMPL_IF>
+    <form method="POST"
+          onsubmit="return confirm('<TMPL_VAR NAME=DANGER.CONFIRM ESCAPE=JS>');">
+      <input type="hidden" name="page" value="status">
+      <input type="hidden" name="action" value="kill_pairings">
+      <input type="hidden" name="csrf" value="<TMPL_VAR CSRF_TOKEN>">
+      <!-- data-role="none": keep jQuery Mobile from restyling the checkbox. -->
+      <label style="display: block; margin: 0.5rem 0 0.75rem;">
+        <input type="checkbox" name="confirm_reset" value="1" required data-role="none">
+        <TMPL_VAR NAME=DANGER.ACK>
+      </label>
+      <button type="submit" class="ax-btn ax-btn-danger"
+              <TMPL_UNLESS DAEMON_RUNNING>disabled title="<TMPL_VAR NAME=DAEMON.NOT_LISTENING ESCAPE=HTML>"</TMPL_UNLESS>>
+        <TMPL_VAR NAME=DANGER.BTN>
+      </button>
+    </form>
+  </details>
 </div>
 

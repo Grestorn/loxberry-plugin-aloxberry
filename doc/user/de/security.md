@@ -75,7 +75,7 @@ Der Tab *Geräte* bietet harte Stopps, keine vergrabenen Einstellungen:
 | **Alexa-Integration aktiv** (Hauptschalter) | Wenn aus, **kappt das Plugin jegliche Bridge-Kommunikation**. Alexa erreicht diesen LoxBerry gar nicht mehr, bis du ihn wieder einschaltest. |
 | **Alexa-Befehle pausieren, wenn ein Virtual Status aktiv ist** | Solange der von dir gewählte Loxone **Virtual Status** EIN ist, werden **Alexa-Befehle an den Miniserver blockiert**, während der Status weiterhin fließt. Ein sicherer Einbahn-Modus. Siehe Abschnitt 6a zur Einrichtung. |
 | **„Aktiv"-Häkchen pro Gerät** | Verbirgt ein einzelnes Gerät vor Alexa, ohne dessen Konfiguration zu verlieren. |
-| **„Alle Alexa-Verknüpfungen löschen"** (Gefahrenbereich) | Erzeugt eine neue Plugin-Identität. **Jede bestehende Alexa-Verknüpfung wird sofort ungültig** und muss in der Alexa-App neu eingerichtet werden — dein Notfall-„Alles trennen"-Knopf. |
+| **„Alle Alexa-Verknüpfungen löschen"** (Gefahrenbereich) | Erzeugt eine neue Plugin-Identität. **Jede bestehende Alexa-Verknüpfung wird sofort ungültig** und muss in der Alexa-App neu eingerichtet werden — dein Notfall-„Alles trennen"-Knopf. Er ist **kein** Schritt zur Fehlerbehebung: Er hilft nicht, wenn Alexa keine Geräte findet oder Befehle nicht ankommen, und er ändert deine Plugin-ID, sodass der Support deine Logs nicht mehr zuordnen kann. |
 
 ## 6a. Empfehlung: der Virtual Status „Alexa-Steuerung deaktivieren"
 
