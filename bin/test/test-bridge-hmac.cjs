@@ -5,7 +5,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { verifyDirective, VerifyError } = require('../src/bridge-hmac');
+const { verifyDirective, VerifyError, ReplayGuard, MAX_CLOCK_SKEW_MS } = require('../src/bridge-hmac');
 
 let pass = 0, fail = 0;
 function ok(label)   { console.log(`  ✓ ${label}`); pass++; }
@@ -43,6 +43,41 @@ function lambdaSign(directive, skillSecret, timestamp = Date.now()) {
     const headers = lambdaSign(directive, skillSecret);
     const res = verifyDirective({ directive, headers, skillSecret });
     eq(res.ok, true, 'ok');
+  });
+
+  await test('replay guard: each directive verifies once, however the signature is spelled', async () => {
+    const now = Date.now();
+    const headers = lambdaSign(directive, skillSecret, now);
+    const sig = headers['x-aloxberry-signature'];
+    const replayGuard = new ReplayGuard();
+    const run = (signature, at = now) => {
+      try {
+        return verifyDirective({
+          directive, skillSecret, replayGuard, now: at,
+          headers: { ...headers, 'x-aloxberry-signature': signature },
+        }).ok;
+      } catch (e) { return e.reason; }
+    };
+    eq(run('00'.repeat(32)), 'signature_mismatch', 'forged signature rejected, not remembered');
+    eq(run(sig), true, 'first delivery accepted');
+    eq(run(sig), 'replayed', 'exact replay rejected');
+    eq(run(sig.toUpperCase()), 'replayed', 'uppercased replay rejected');
+    eq(run(sig + 'zz'), 'replayed', 'replay with trailing junk rejected');
+    eq(run(sig, now + MAX_CLOCK_SKEW_MS), 'replayed', 'still remembered at the window edge');
+    eq(run(sig, now + MAX_CLOCK_SKEW_MS + 1), 'expired', 'timestamp check takes over afterwards');
+  });
+
+  await test('replay guard: same command again is fine, old entries are dropped', async () => {
+    const replayGuard = new ReplayGuard();
+    const now = Date.now();
+    const again = { ...directive, header: { ...directive.header, messageId: 'm2' } };
+    for (const d of [directive, again]) {
+      eq(verifyDirective({ directive: d, headers: lambdaSign(d, skillSecret, now), skillSecret, replayGuard, now }).ok,
+        true, `${d.header.messageId} accepted`);
+    }
+    const later = now + MAX_CLOCK_SKEW_MS + 1;
+    verifyDirective({ directive, headers: lambdaSign(directive, skillSecret, later), skillSecret, replayGuard, now: later });
+    eq(replayGuard.seen.size, 1, 'expired entries purged');
   });
 
   await test('mixed-case headers verify', async () => {

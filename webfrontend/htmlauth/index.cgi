@@ -195,7 +195,7 @@ elsif ($action eq 'save_settings') {
     my $ms_interval = trim_str($cgi->param('ms_poll_interval'));
 
     my @errors;
-    push @errors, $L{'SETTINGS.ERR_URL'}  unless $url =~ m{^https?://\S+};
+    push @errors, $L{'SETTINGS.ERR_URL'}  unless valid_bridge_url($url);
     push @errors, $L{'SETTINGS.ERR_PORT'} unless $port =~ /^\d+$/ && $port >= 1024 && $port <= 65535;
     push @errors, ($L{'SETTINGS.ERR_MS_MODE'} || 'Invalid Miniserver connection mode.')
         unless $ms_mode =~ /^(websocket|poll)$/;
@@ -329,7 +329,9 @@ $template->param(
     MINISERVER_LAST_POLL => $state->{miniserver}{lastPollAt} || '',
 
     # Identity
-    USER_ID => $userid,
+    # Shortened on purpose: the full ID is enough to claim this plugin's slot
+    # on the bridge, and this page ends up in forum screenshots.
+    USER_ID => length($userid) ? substr($userid, 0, 8) . '...' : '',
 
     # Last directive
     LAST_DIRECTIVE_AT => $state->{lastDirectiveAt} || '',
@@ -1069,6 +1071,18 @@ EOF
         return "rename: $!";
     };
     return '';
+}
+
+# http(s)://host[:port][/path] and nothing else. Strict allowlist because the
+# value is written to daemon.env; control.sh no longer evaluates that file,
+# this is the second layer. http:// stays allowed for bridges on the LAN.
+sub valid_bridge_url {
+    my ($url) = @_;
+    return $url =~ m{\A https?://
+        (?: [A-Za-z0-9] (?:[A-Za-z0-9._-]{0,251}[A-Za-z0-9])? | \[[0-9A-Fa-f:.]+\] )
+        (?: :[0-9]{1,5} )?
+        (?: /[A-Za-z0-9._~/-]* )?
+        \z}xi ? 1 : 0;
 }
 
 sub trim_str {

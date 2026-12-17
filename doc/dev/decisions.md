@@ -11,17 +11,20 @@ The non‑obvious choices and *why* they were made. Each is a place where the
 The obvious Smart Home design exposes an HTTPS endpoint per user. Rejected: it
 puts the home box on the internet, needs a public IP / DynDNS / per‑user TLS,
 and breaks behind CGNAT. An outbound persistent WSS to a thin relay needs none
-of that. Cost: a relay must exist and be reachable — accepted, and made blind.
+of that. Cost: a relay must exist and be reachable — accepted, and kept as dumb as possible.
 
-**The bridge is a stateless, blind relay (no DB, no payload parsing).**
-End‑to‑end HMAC between Lambda and plugin means the only multi‑tenant public
-hop can't read or forge commands. Keeping it stateless removes a backup/leak
-surface and makes restarts free (plugins reconnect in seconds). A community
-bridge operator is therefore *untrusted by design*.
+**The bridge is a stateless relay (no DB, no payload interpretation).**
+HMAC between Lambda and plugin means the only multi‑tenant public hop can't
+alter commands in transit. Keeping it stateless removes a backup/leak surface
+and makes restarts free (plugins reconnect in seconds). Payloads are signed but
+not encrypted, so the operator can technically read them. Earlier versions of
+these docs claimed otherwise; that was wrong.
 
-**`userId` non‑secret, `skillSecret` secret and never on the bridge.**
+**`userId` routes, `skillSecret` authenticates.**
 Separating the routing key from the auth key lets the bridge route by `userId`
-while being structurally incapable of forging directives. Multiple Alexa
+without storing the HMAC key. Two caveats in protocol v1: `skillSecret` crosses
+the bridge once during pairing, and `userId` alone is enough to claim a free
+slot, so treat it as confidential. Multiple Alexa
 accounts can drive one daemon because the identity tuple is stable across pair
 codes.
 

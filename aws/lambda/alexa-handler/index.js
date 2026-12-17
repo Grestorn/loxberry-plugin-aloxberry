@@ -239,8 +239,9 @@ exports.handler = async (event, context) => {
 //                                                       daemon verifies E2E)
 //
 // The bridge wraps the directive into a WSS frame and forwards to the user's
-// plugin daemon. The bridge cannot forge a valid signature: only the Lambda
-// and the daemon know `skillSecret`.
+// plugin daemon. The bridge cannot alter a directive without `skillSecret`,
+// which it only ever sees in transit while an account is being paired. It CAN
+// read the directive: it is signed, not encrypted (doc/dev/security-model.md).
 
 async function forwardDirective({ user, directive, requestId }) {
   const correlationToken = directive.header && directive.header.correlationToken;
@@ -382,6 +383,7 @@ async function forwardDirective({ user, directive, requestId }) {
   }
 
   // We trust the plugin to return a fully-formed Alexa response envelope.
+  // Protocol v1 does not sign responses, so the bridge could alter this one.
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -434,11 +436,12 @@ async function forwardDirective({ user, directive, requestId }) {
       requestId, endpointId,
       respName: respHeader?.name,
       propertyCount: props.length,
-      properties: propSummary,
       elapsedMs,
     };
+    // Device states stay out of production logs: the values are only added at
+    // DEBUG, never to the WARN line that fires on slow requests.
     if (slow) log.warn('alexa.dispatch.statereport_slow', fields);
-    else      log.debug('alexa.dispatch.statereport', fields);
+    else      log.debug('alexa.dispatch.statereport', { ...fields, properties: propSummary });
   } else {
     const fields = {
       requestId, endpointId,

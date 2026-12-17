@@ -69,7 +69,7 @@ try {
 
     # --- bin/ — selective ---------------------------------------------------
     # We ship src/, control.sh, tail-daemon.sh, lox-*.pl, and package*.json.
-    # postinstall.sh runs `npm install --omit=dev` on the LoxBerry — that's
+    # postinstall.sh runs `npm ci --omit=dev` on the LoxBerry — that's
     # where node_modules gets built, with the right native ABI.
     # Explicitly drop dev-only subdirs (scripts/, test/, data/, node_modules/).
     $binDest = Join-Path $stageDir 'bin'

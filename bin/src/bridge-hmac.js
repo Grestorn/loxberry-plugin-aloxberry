@@ -24,6 +24,34 @@ const HEADER_TIMESTAMP = 'x-aloxberry-timestamp';
 const HEADER_SIGNATURE = 'x-aloxberry-signature';
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
+// Remembers directives that already verified, so a captured one cannot be
+// run a second time inside the clock-skew window.
+//
+// Keyed on the MAC the daemon COMPUTED, never on the signature string it
+// received: hex is malleable as text ("AB" and "ab" decode to the same bytes,
+// and Node ignores trailing non-hex characters), so a replay could dodge a
+// cache keyed on the raw header just by changing its spelling.
+//
+// Only directives with a valid MAC get in, so an attacker without the
+// skillSecret cannot grow the map. It is in-memory: a daemon restart forgets
+// it, which leaves a replay window of at most MAX_CLOCK_SKEW_MS.
+class ReplayGuard {
+  constructor() {
+    this.seen = new Map(); // computed MAC (hex) → ms after which it has expired
+  }
+
+  // Returns true the first time a MAC is seen, false on every repeat.
+  accept(macHex, timestamp, now = Date.now()) {
+    for (const [mac, expiresAt] of this.seen) {
+      if (expiresAt < now) this.seen.delete(mac);
+    }
+    if (this.seen.has(macHex)) return false;
+    // Past this point the timestamp check rejects the directive by itself.
+    this.seen.set(macHex, timestamp + MAX_CLOCK_SKEW_MS);
+    return true;
+  }
+}
+
 class VerifyError extends Error {
   constructor(reason, message) {
     super(message || reason);
@@ -43,12 +71,13 @@ function buildSigningString(timestamp, body) {
 //   headers        — case-insensitive map of header key → value
 //   skillSecret    — Buffer of 32 raw bytes
 //   now (optional) — ms since epoch, defaults to Date.now() (used by tests)
+//   replayGuard (optional) — ReplayGuard; when given, each directive verifies once
 //
 // Returns: { ok: true } on success.
 // Throws VerifyError otherwise — reason is one of:
 //   'missing_header' | 'bad_timestamp' | 'expired' | 'bad_signature_hex' |
-//   'signature_mismatch' | 'no_secret'
-function verifyDirective({ directive, headers, skillSecret, now = Date.now() }) {
+//   'signature_mismatch' | 'no_secret' | 'replayed'
+function verifyDirective({ directive, headers, skillSecret, now = Date.now(), replayGuard = null }) {
   if (!skillSecret || skillSecret.length === 0) {
     throw new VerifyError('no_secret', 'daemon has no skillSecret loaded');
   }
@@ -87,6 +116,9 @@ function verifyDirective({ directive, headers, skillSecret, now = Date.now() }) 
   if (!crypto.timingSafeEqual(provided, expected)) {
     throw new VerifyError('signature_mismatch', 'signature does not match');
   }
+  if (replayGuard && !replayGuard.accept(expected.toString('hex'), ts, now)) {
+    throw new VerifyError('replayed', 'directive was already processed');
+  }
   return { ok: true };
 }
 
@@ -100,6 +132,7 @@ function lowerCaseHeaders(headers) {
 module.exports = {
   verifyDirective,
   VerifyError,
+  ReplayGuard,
   HEADER_TIMESTAMP,
   HEADER_SIGNATURE,
   MAX_CLOCK_SKEW_MS,

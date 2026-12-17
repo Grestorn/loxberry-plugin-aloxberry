@@ -17,7 +17,7 @@ genau, welche Loxone-Komponenten Alexa sehen darf und was Alexa damit tun darf.
 ```mermaid
 flowchart LR
     A["🗣️ Du sprichst<br/>mit Alexa"] --> B["☁️ Amazon Alexa"]
-    B --> C["🔁 Bridge<br/>(blinder Vermittler)"]
+    B --> C["🔁 Bridge<br/>(Vermittler)"]
     C --> D["🏠 LoxBerry<br/>+ dieses Plugin"]
     D --> E["⚙️ Loxone<br/>Miniserver"]
     E -->|"Status zurück"| D --> C --> B --> A

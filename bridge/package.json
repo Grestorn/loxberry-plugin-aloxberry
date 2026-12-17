@@ -1,7 +1,7 @@
 {
   "name": "@aloxberry/bridge",
   "version": "1.0.1",
-  "description": "Stateless dispatch bridge for the Aloxberry plugin. Holds persistent WSS connections from each Loxberry plugin and routes HMAC-signed directives from the AWS Lambda. Bridge sees opaque payloads — end-to-end auth is between Lambda and plugin.",
+  "description": "Stateless dispatch bridge for the Aloxberry plugin. Holds persistent WSS connections from each Loxberry plugin and routes HMAC-signed directives from the AWS Lambda. Authentication is between Lambda and plugin; payloads are signed, not encrypted.",
   "private": true,
   "main": "src/index.js",
   "license": "Apache-2.0",

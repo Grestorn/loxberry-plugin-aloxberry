@@ -67,8 +67,8 @@ Add <!DOCTYPE html>
     <div class="info">
         &#9881; <strong>Safety:</strong> the master switch and the "pause while
         a Virtual Status is on" gate (Devices tab) cut Alexa&rarr;Miniserver
-        commands instantly. The cloud relay can neither read nor forge your
-        commands (end-to-end HMAC).
+        commands instantly. Commands are signed, and your LoxBerry rejects
+        any command with a wrong signature.
     </div>
 
     <h2>Troubleshooting</h2>

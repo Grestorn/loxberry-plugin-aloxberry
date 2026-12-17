@@ -6,33 +6,54 @@
 
 | Value | Bytes / encoding | Secret? | Held by | Rotated by |
 |-------|------------------|---------|---------|------------|
-| `userId` | 16 random bytes → base64url (22 chars) | No (routing key) | plugin, bridge, Lambda/DDB | "kill all pairings" |
-| `skillSecret` | 32 random bytes → hex (64 chars) | **Yes (HMAC key)** | plugin + Lambda/DDB only | "kill all pairings" |
+| `userId` | 16 random bytes → base64url (22 chars) | **Confidential** (routing key; enough to claim a free slot) | plugin, bridge, Lambda/DDB | "kill all pairings" |
+| `skillSecret` | 32 random bytes → hex (64 chars) | **Yes (HMAC key)** | plugin + Lambda/DDB; crosses the bridge in cleartext during pairing | "kill all pairings" |
 | pair code | 10 chars from a 32‑char alphabet (50 bits) | Transient | plugin → bridge (TTL) | one‑shot, expires 10 min |
 | JWT access token | `jose`‑signed, payload `userId` | Bearer | Alexa ↔ Lambda | ~1 h expiry |
 | OAuth refresh token | 64 hex chars (2×UUIDv4) | Bearer (long‑lived) | Alexa ↔ Lambda/DDB | **non‑rotating by design** — [decisions.md](decisions.md); cleared by "kill all pairings" |
 | Loxone token | Loxone JWT (token handshake) | Yes | plugin only | refresh / re‑auth |
 
-`userId` being non‑secret is deliberate: it is only a routing selector. Stealing
-it lets an attacker *address* a plugin but not *command* it — every directive
-must still carry a valid HMAC produced with `skillSecret`, which the attacker
-does not have.
+`userId` is a routing selector, not a credential: stealing it does not let an
+attacker *command* a plugin, because every directive must carry a valid HMAC
+made with `skillSecret`. It is still confidential. The bridge's `hello` is not
+authenticated, so whoever knows a `userId` can claim that slot while the real
+plugin is offline (tracked as #5b in `plan/findings.md`). UI and logs therefore
+show only its first 8 characters, and the bridge logs a hash.
 
-## End‑to‑end HMAC
+## HMAC between Lambda and plugin
 
 Every directive carries `x-aloxberry-timestamp` + `x-aloxberry-signature`
-(HMAC‑SHA256 over `${timestamp}\n${payload}`, base64url). The Lambda signs with
+(HMAC‑SHA256 over `${timestamp}\n${payload}`, hex). The Lambda signs with
 the user's `skillSecret`; the plugin verifies with its local copy. Reports go
 the other way, signed by the plugin, verified at the Lambda's `/event`.
 
 Consequences:
 
-- A malicious/compromised **bridge cannot forge** a directive (no key) nor
-  **read** a meaningful command beyond opaque bytes + a `userId` it already
-  routes by.
-- A replayed directive is bounded by timestamp checking; reports are
+- The bridge **cannot alter or invent** a directive for an installation whose
+  `skillSecret` it has not captured.
+- A directive runs **once**: the plugin remembers every verified MAC until its
+  ±5 min timestamp window has passed (`ReplayGuard`). Only a daemon restart
+  inside that window forgets it.
+- A report reaches only rows whose own `skillSecret` signed it, so a foreign row
+  under the same `userId` neither receives nor blocks it. Reports are
   self‑resetting (the next state transition supersedes a missed one), so the
   bridge does not ack/retry them.
+
+## Known limits of protocol v1
+
+Fixing these needs a protocol change, so old and new plugins have to work side
+by side until everyone has updated:
+
+1. **`skillSecret` crosses the bridge during pairing.** It sits in bridge memory
+   until the code is redeemed or expires. A bridge compromised at that time can
+   keep it and sign directives. Pairings made earlier are not exposed.
+2. **Payloads are signed, not encrypted.** The bridge can read directives,
+   responses and reports.
+3. **Responses are not signed.** The bridge could alter what Alexa is told.
+4. **The `hello` is not authenticated** (see above).
+
+Independent of the protocol, the **Lambda operator** can read every command and
+holds every `skillSecret`. Only self‑hosting the backend removes that trust.
 
 ## Pair‑code design
 
@@ -91,10 +112,12 @@ whitelist) so a malformed file cannot crash the router or push absurd values.
 
 | Adversary | Can they…? | Why not |
 |-----------|-----------|---------|
-| Compromised bridge | Forge/alter a command? | No `skillSecret`; HMAC verified at plugin. |
-| Compromised bridge | Read what's controlled? | Sees opaque signed bytes + routing `userId` only. |
+| Compromised bridge | Forge/alter a command? | **Only for accounts paired while it was compromised** (it sees `skillSecret` then). Otherwise no: HMAC verified at plugin. |
+| Compromised bridge | Read what's controlled? | **Yes.** Payloads are signed, not encrypted. |
+| Compromised bridge | Fake a device state? | **Yes.** Responses are not signed. |
+| Lambda operator | Read or send commands? | **Yes**, by design. Self‑host to avoid it. |
 | Network attacker | Reach the LoxBerry? | No inbound ports; plugin only dials out over WSS/TLS. |
-| Stolen `userId` | Command a plugin? | No — needs `skillSecret` to produce a valid HMAC. |
+| Stolen `userId` | Command a plugin? | No — needs `skillSecret` to produce a valid HMAC. It can disrupt the link, though, see limit 4. |
 | Guessing a pair code | Hijack linking? | One‑shot, 10‑min TTL, behind `X-Bridge-Auth`. |
 | Curious cloud operator | Get Loxone creds? | They never leave the LoxBerry. |
 | Malicious linked Alexa acct | Exceed granted scope? | Only commands devices the user explicitly exposed; gates still apply. |

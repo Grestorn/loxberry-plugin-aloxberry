@@ -38,22 +38,23 @@ CA‑signed TLS endpoint**, and it exists so the user does not.
 
 ## What it deliberately does NOT do
 
-- **It does not parse or sign directive/response payloads.** End‑to‑end HMAC is
-  between Lambda and plugin. The bridge sees opaque, signed bytes — it cannot
-  forge a directive or read what is being controlled.
+- **It does not interpret or sign directive/response payloads.** The HMAC is
+  between Lambda and plugin. Payloads are signed, **not encrypted**: the bridge
+  code never looks inside, but whoever controls the bridge could.
 - **It keeps no database.** Routing state is in memory only; a restart drops it
   and plugins reconnect within seconds. Nothing to back up or leak.
-- **No per‑user config.** Routing is trust‑on‑first‑use: the latest plugin to
-  claim a `userId` over WSS wins (last‑write‑wins).
+- **No per‑user config.** A `userId` slot belongs to the plugin that claimed
+  it, until its socket closes or goes silent (`routing.js`).
 
-This is what "the bridge is blind" means concretely — see
+What a compromised bridge can and cannot do is spelled out in
 [security-model.md](security-model.md).
 
 ## Running your own (basics)
 
 You only need this if you want full independence from the project's shared
-bridge. (Because of end‑to‑end HMAC, self‑hosting is about *control*, not
-closing a security hole.)
+bridge, for example because you do not want its operator to be technically able
+to read your traffic. It requires your own AWS backend as well: each backend is
+deployed against exactly one `BridgeUrl`.
 
 The bridge does **not** speak TLS itself — run a TLS‑terminating reverse proxy
 in front. The committed `bridge/docker-compose.yml` + `Caddyfile` give a

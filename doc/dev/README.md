@@ -51,8 +51,8 @@ flowchart TB
    *CGI* (the LoxBerry config UI). The daemon talks to the Loxone Miniserver
    locally and to the bridge over an outbound WebSocket.
 2. **Bridge** — a tiny stateless relay with the only public TLS endpoint in the
-   system. Routes signed directives to the right plugin. Cannot read or forge
-   them.
+   system. Routes signed directives to the right plugin. Cannot alter them
+   in transit, but can read them.
 3. **AWS backend** — two Lambdas (OAuth account linking + Alexa directive
    dispatch), DynamoDB, SSM SecureStrings.
 4. **Amazon Alexa** — the "Aloxberry" Smart Home skill.

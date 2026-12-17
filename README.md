@@ -9,7 +9,7 @@ automation system, running as a **LoxBerry** plugin.
 Control your Loxone home by voice — *"Alexa, turn off the living‑room lights"*,
 *"Alexa, set the bedroom to 21 degrees"* — while keeping control: you choose
 exactly which Loxone components Alexa can see, your LoxBerry is never exposed to
-the internet, and the cloud relay can neither read nor forge your commands.
+the internet, and it only runs commands that carry a valid signature.
 
 A single shared, free, open‑source cloud backend serves many independent
 LoxBerry installations; users only install this plugin and link the "Aloxberry"
@@ -18,7 +18,7 @@ skill. The cloud parts are also self‑hostable.
 ```mermaid
 flowchart LR
     A["🗣️ Alexa"] --> L["☁️ AWS Lambda"]
-    L --> B["🔁 Bridge (blind relay)"]
+    L --> B["🔁 Bridge (relay)"]
     B --> P["🏠 LoxBerry plugin"]
     P --> M["⚙️ Loxone Miniserver"]
 ```
@@ -36,7 +36,7 @@ flowchart LR
 - **Requirement:** a LoxBerry ≥ 3.0 (ships Node.js 18 by default, as required
   by the plugin) with a configured Loxone Miniserver. Older LoxBerry versions
   are not supported. Nothing else — no port forwarding, no public IP.
-- **Safety:** opt‑in per device, end‑to‑end HMAC (blind bridge), no inbound
+- **Safety:** opt‑in per device, HMAC‑signed commands, no inbound
   exposure, Loxone credentials never leave the LoxBerry, prominent kill
   switches. See [`doc/user/en/security.md`](doc/user/en/security.md).
 - **Presence → Loxone:** turn an Echo's own person/occupancy detection

@@ -45,8 +45,8 @@ parsing).
   ~hourly, so that line is the per‑account liveness heartbeat — a gap is the
   earliest signal of a broken link.
 - `POST /event` — receives signed ChangeReports from the bridge, verifies the
-  HMAC against the user's `skillSecret`, fans the report out to every linked
-  Alexa account using each account's LWA token.
+  HMAC against **each** linked row's own `skillSecret`, fans the report out to
+  every Alexa account whose row matched, using each account's LWA token.
 
 ### alexa-handler
 
@@ -60,8 +60,9 @@ events).
 
 - **JWT for access tokens**: stateless verification in `alexa-handler` — no DDB
   read just to authenticate. The `userId` travels in the signed payload.
-- **`skillSecret` per user in DDB, never to the bridge**: the Lambda is the
-  only cloud component holding the HMAC key, so the bridge stays blind.
+- **`skillSecret` per user in DDB**: the Lambda is the only cloud component that
+  stores the HMAC key. The bridge relays it once, in cleartext, during pairing
+  (a known limit of protocol v1, see [security-model.md](security-model.md)).
 - **SSM SecureStrings, cached across warm invocations**: secrets out of env
   vars and code; one decrypt per cold start.
 - **Diversions from the obvious SAM template** (documented in

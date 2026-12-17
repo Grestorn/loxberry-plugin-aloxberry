@@ -101,7 +101,7 @@ test/commit) · ✅ fixed + verified.
   filter. `oauth-handler/index.js:413-419`. Intermittent `invalid_grant`
   once >1 user → forced re-link. Conf: High. Fix: GSI on
   refreshToken/prevRefreshToken + Query (also kills #6's Scan).
-- ☐ **#8 Bridge WSS no `maxPayload` (100 MB default) + no conn caps.**
+- ☑ **#8 (fixed 2026-12-17: 4 MB cap; connection caps came with #5) Bridge WSS no `maxPayload` (100 MB default) + no conn caps.**
   `bridge/index.js:39-51`. Unauthenticated client memory/FD-exhausts the
   shared bridge for everyone. Conf: High.
 - ☐ **#9 PKCE + client_id optional at `/authorize`.**
@@ -123,9 +123,9 @@ test/commit) · ✅ fixed + verified.
   **FIXED as part of #5** — all log sites now use `fp(userId)` (first
   8 hex of SHA-256); the only remaining raw `userId` is the `pair.store`
   data payload (not a log). Awaiting test/commit.
-- ☐ **#14 `BRIDGE_URL` accepts `http://` + loopback/link-local.**
+- ◐ **#14 (2026-12-17: strict URL allowlist, daemon.env parsed not sourced; `http://` kept for LAN bridges) `BRIDGE_URL` accepts `http://` + loopback/link-local.**
   `index.cgi:149` (`^https?://\S+`). SSRF/downgrade; amplifies #3.
-- ☐ **#15 HMAC ±5 min replay window, no nonce.** `shared/hmac.js:53-70`.
+- ◐ **#15 (2026-12-17: directives fixed via `ReplayGuard`; ChangeReports still replayable) HMAC ±5 min replay window, no nonce.** `shared/hmac.js:53-70`.
   Bounded; malicious bridge can replay within window.
 - ☐ **#16 `/event` shares mutated `changeReport` object.**
   `oauth-handler/index.js:644-647`. Latent cross-tenant on any future
@@ -137,11 +137,39 @@ test/commit) · ✅ fixed + verified.
 - ☐ **#19 Flash reflects raw daemon stderr.** `index.cgi` flash paths.
   Info-disclosure (escaping is correct, not XSS).
 
+## External review of 1.4.1 (December 2026)
+
+Reported privately by a user. All ten findings confirmed in code.
+
+- ☐ **#20 `skillSecret` crosses the bridge in cleartext during pairing.**
+  Protocol v2. Preferred design: derive a lookup id and an encryption key from a
+  longer pair code with scrypt, so the bridge never sees the code. Sealing to a
+  static Lambda public key does not authenticate the sender (a bridge could
+  substitute its own secret) and breaks self-hosting.
+- ☐ **#21 Payloads signed but not encrypted.** Protocol v2. The bridge passes
+  `directive`/`response` through as arbitrary JSON, so AEAD needs only Lambda +
+  daemon changes.
+- ☐ **#22 Responses are not authenticated.** Protocol v2, together with #21.
+- ☑ **#23 Mixed secrets under one `bridgeUserId`.** Reports are now verified per
+  row. Deliberately no 409 on conflict: that would let one foreign row block the
+  owner.
+- ☑ **#24 Daemon gave up after close 4003.** Now reconnects with backoff.
+- ☑ **#25 Full Plugin ID shown in UI and logs.** First 8 characters only.
+- ☑ **#26 `ALOXBERRY_AUTH_MODE=permissive` could disable HMAC checks.** Removed.
+- ☑ **#27 Unpaginated scans** in `/event`, `/health-query`, `/clean`.
+- ☑ **#28 `npm install` ignored a lockfile mismatch.** Now `npm ci`.
+- ☐ **#29 Local API has no token; Miniserver TLS is not verified.** Low. Other
+  plugins run as `loxberry` and could read a token file anyway.
+
+v2 rollout constraint: old plugins must keep working, so each limit stays open
+for an installation until it has updated, and for the service as a whole until
+the v1 path is switched off.
+
 ## Confirmed sound (no action)
 
 Loxone AES/RSA + SHA-from-`getkey2` handshake; binary event-table parser
-bounds-checked + crash-contained; secret files atomic `0o600`; E2E HMAC
-privacy invariant holds; `.lbplugin` leaks no secrets; CGI command exec
+bounds-checked + crash-contained; secret files atomic `0o600`;
+(E2E HMAC "privacy invariant": **retracted 2026-12-17**, see #20/#21); `.lbplugin` leaks no secrets; CGI command exec
 fixed+quoted; page/path selection allowlisted; daemon crash-handlers +
 reconnect backoff correct.
 

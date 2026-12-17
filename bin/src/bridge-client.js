@@ -17,7 +17,7 @@
 // Close-code action table (CLOSE_ACTIONS below):
 //   1000  normal close            → no reconnect (we asked for it)
 //   4002  protocol error          → no reconnect (the same code would hit the same wall)
-//   4003  replaced by newer conn  → no reconnect (would just kick the new owner)
+//   4003  replaced by newer conn  → reconnect with backoff (see CLOSE_ACTIONS)
 //   4004  heartbeat timeout       → reconnect (transient)
 //   4005  hello timeout           → reconnect (timing / network)
 //   *     anything else (1006, network drop, etc.) → reconnect
@@ -25,22 +25,20 @@
 const EventEmitter = require('node:events');
 const WebSocket = require('ws');
 
-const { verifyDirective, VerifyError } = require('./bridge-hmac');
+const { verifyDirective, VerifyError, ReplayGuard } = require('./bridge-hmac');
 
 const PROTOCOL_VERSION = 1;
-
-// HMAC verification is strict by default. Set ALOXBERRY_AUTH_MODE=permissive to
-// log signature failures without rejecting the directive — only useful during
-// the transition from the pre-bridge legacy test rig to a Lambda that signs
-// properly. In permissive mode the daemon still attempts to verify and logs
-// the outcome, so misconfigurations are still loud.
-const AUTH_MODE = (process.env.ALOXBERRY_AUTH_MODE || 'strict').toLowerCase();
 
 // What to do for each close code. true = reconnect, false = give up.
 const CLOSE_ACTIONS = {
   1000: { retry: false, reason: 'normal_close' },
   4002: { retry: false, reason: 'protocol_error' },
-  4003: { retry: false, reason: 'replaced' },
+  // Keep trying. The bridge only hands our slot to a newcomer once our socket
+  // looked dead, so giving up here would leave Alexa offline until someone
+  // restarts the daemon — and would let anyone who takes the slot lock us out
+  // for good. No ping-pong: while the other side is live the bridge refuses
+  // us with 4006 and the normal backoff applies.
+  4003: { retry: true, reason: 'replaced' },
   4004: { retry: true, reason: 'heartbeat_timeout' },
   4005: { retry: true, reason: 'hello_timeout' },
 };
@@ -79,6 +77,7 @@ class BridgeClient extends EventEmitter {
     // Optional pairings tracker — observes (pairingId, pairingName) per
     // directive so the CGI can list which Alexa accounts are active.
     this.pairings = pairings || null;
+    this.replayGuard = new ReplayGuard();
 
     this.wsUrl = buildWsUrl(config.bridgeUrl, '/connect');
 
@@ -373,31 +372,24 @@ class BridgeClient extends EventEmitter {
     await this.state.update({ lastDirectiveAt: new Date().toISOString() });
 
     // ---- HMAC verification ------------------------------------------------
-    // Verify before invoking the handler. In strict mode (default) a failure
-    // sends an INVALID_AUTHORIZATION_CREDENTIAL error and the directive never
-    // touches the Loxone command path. In permissive mode we log and continue
-    // — only intended for the transitional window where the legacy e2e test
-    // rig posts placeholder "fake" signatures.
-    let verifyOk = false;
-    let verifyReason = null;
+    // Verify before invoking the handler. A failure sends an
+    // INVALID_AUTHORIZATION_CREDENTIAL error and the directive never touches
+    // the Loxone command path. There is deliberately no switch to disable it.
     try {
       verifyDirective({
         directive: msg.directive,
         headers: msg.headers,
         skillSecret: this.identity.skillSecretBytes,
+        replayGuard: this.replayGuard,
       });
-      verifyOk = true;
     } catch (err) {
-      verifyReason = err instanceof VerifyError ? err.reason : 'verify_threw';
-      if (AUTH_MODE === 'strict') {
-        log.warn({ reason: verifyReason, mode: AUTH_MODE }, 'directive signature rejected');
-        const response = buildAuthError(msg.directive, verifyReason);
-        safeSend(this.ws, { type: 'response', requestId: msg.requestId, response });
-        return;
-      }
-      log.warn({ reason: verifyReason, mode: AUTH_MODE }, 'directive signature failed but mode is permissive — continuing');
+      const reason = err instanceof VerifyError ? err.reason : 'verify_threw';
+      log.warn({ reason }, 'directive signature rejected');
+      const response = buildAuthError(msg.directive, reason);
+      safeSend(this.ws, { type: 'response', requestId: msg.requestId, response });
+      return;
     }
-    if (verifyOk) log.debug('directive signature verified');
+    log.debug('directive signature verified');
 
     // Record the pairing this directive came from (display-only — these
     // header fields are NOT covered by the HMAC, so they're informational).
@@ -493,10 +485,11 @@ class BridgeClient extends EventEmitter {
     this.scheduleReconnect();
   }
 
-  // Publish a one-shot pair entry via the existing authenticated WSS
-  // connection. The bridge stores `{code → {userId, skillSecret}}` keyed by
-  // our hello-handshake userId (so we cannot publish under someone else's
-  // userId by design).
+  // Publish a one-shot pair entry over the existing WSS connection. The
+  // bridge stores `{code → {userId, skillSecret}}` under the userId from our
+  // hello. Two known limits of protocol v1 (doc/dev/security-model.md): the
+  // bridge sees skillSecret in cleartext here, and the hello itself is not
+  // authenticated.
   //
   // Returns a Promise that resolves on `pair-publish-ok` (or rejects on
   // `pair-publish-error` / disconnect / timeout).

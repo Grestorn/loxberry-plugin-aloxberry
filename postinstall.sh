@@ -47,7 +47,7 @@ echo "<OK> Aloxberry: POSTINSTALL — directories ready."
 
 # ---- 2. Install Node.js dependencies for the daemon -----------------------
 # The daemon needs Node 18+ (per bin/package.json#engines.node). preinstall.sh
-# already verified this; if we're here we can run `npm install` confidently.
+# already verified this; if we're here we can install confidently.
 echo "<INFO> Aloxberry: Installing Node.js daemon dependencies..."
 if [ ! -f "$PBIN/package.json" ]; then
     echo "<ERROR> Aloxberry: $PBIN/package.json missing — bad install state."
@@ -58,8 +58,11 @@ cd "$PBIN" || exit 2
 # --omit=dev keeps any dev-only deps out of the production install. The
 # daemon's logger (bin/src/log.js) has zero runtime deps, so there's
 # nothing pretty-printer-shaped to ship.
-if ! npm install --omit=dev --no-audit --no-fund --silent 2>&1; then
-    echo "<ERROR> Aloxberry: npm install failed."
+# `npm ci` installs exactly what package-lock.json pins, hashes included, and
+# fails instead of quietly resolving newer versions. No dependency needs an
+# install script, so those stay off.
+if ! npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent 2>&1; then
+    echo "<ERROR> Aloxberry: npm ci failed."
     exit 2
 fi
 echo "<OK> Aloxberry: Daemon dependencies installed."

@@ -17,7 +17,7 @@ Alexa can see and what it is allowed to do with them.
 ```mermaid
 flowchart LR
     A["🗣️ You speak<br/>to Alexa"] --> B["☁️ Amazon Alexa"]
-    B --> C["🔁 Bridge<br/>(blind relay)"]
+    B --> C["🔁 Bridge<br/>(relay)"]
     C --> D["🏠 LoxBerry<br/>+ this plugin"]
     D --> E["⚙️ Loxone<br/>Miniserver"]
     E -->|"status back"| D --> C --> B --> A

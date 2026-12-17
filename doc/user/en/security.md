@@ -16,31 +16,47 @@ and auditable. You can read exactly what runs, and you can run your own copy of
 every cloud component if you want to (see
 [setup.md → Running your own infrastructure](setup.md#running-your-own-infrastructure)).
 
-## 2. The bridge is blind to your commands
+## 2. The bridge forwards commands, it does not make them
 
 Between Amazon and your LoxBerry sits a small relay called the **bridge**. It
 exists only so Alexa can reach your LoxBerry without you opening any ports or
 exposing your home to the internet.
 
-The crucial point: **the bridge cannot read or forge your commands.**
-
 ```mermaid
 flowchart LR
-    L["☁️ AWS Lambda<br/>(signs commands)"] -->|"sealed + signed"| B["🔁 Bridge<br/>(just forwards)"]
-    B -->|"sealed + signed"| P["🏠 Your LoxBerry<br/>(verifies signature)"]
+    L["☁️ AWS Lambda<br/>(signs commands)"] -->|"signed, TLS"| B["🔁 Bridge<br/>(just forwards)"]
+    B -->|"signed, TLS"| P["🏠 Your LoxBerry<br/>(verifies signature)"]
     style B fill:#ffe9c7,stroke:#d08a00
 ```
 
-Every command is **cryptographically signed (HMAC‑SHA256) end‑to‑end** between
-the AWS Lambda and your plugin, using a secret that **only those two ever
-hold**. The bridge sees opaque, signed bytes. It can pass them along or refuse
-to — but it **cannot change a command, invent a new one, or eavesdrop on what
-you are controlling**. A malicious or compromised bridge still cannot turn your
-house into its puppet.
+Every command is **cryptographically signed (HMAC‑SHA256)** by the AWS Lambda
+and checked by your plugin. The plugin rejects anything with a wrong signature,
+and it runs each signed command only once.
 
-The bridge also keeps **no database** — it holds connections in memory only and
-has nothing to back up or leak. If you prefer, you can host the bridge
-yourself.
+What this does **not** give you, so you can judge it for yourself:
+
+- **Signed is not encrypted.** All connections use TLS, but the bridge itself
+  could read what passes through it: device names, commands and states. It does
+  not store or log them.
+- **The signing key passes through the bridge once, while you pair.** It is held
+  in memory until the pair code is used or expires (10 minutes). A bridge that
+  had been taken over at that moment could keep the key and sign commands.
+- **Answers from your plugin are not signed yet**, so a manipulated bridge could
+  report a wrong state to Alexa.
+- **The AWS Lambda has to understand your commands**, because Amazon delivers
+  them there. Whoever operates the Lambda could therefore technically read
+  commands and switch the devices you exposed.
+
+In short: using the shared service means trusting its operator. If you do not
+want that, you can [run both parts yourself](setup.md#running-your-own-infrastructure).
+Either way, **do not expose anything safety‑critical** such as door openers,
+locks or alarm systems.
+
+The bridge keeps **no database**. It holds connections in memory only.
+
+> **Keep your Plugin ID private.** The plugin only shows the beginning of it,
+> which is all support ever needs. Do not publish the full ID (for example from
+> an old log file or screenshot).
 
 ## 3. Your LoxBerry is never exposed to the internet
 
@@ -140,10 +156,10 @@ available in Dutch. Setup, trade‑offs and troubleshooting are in
 
 | Concern | How Aloxberry addresses it |
 |---------|--------------------------|
-| "Can the cloud spy on my home?" | End‑to‑end signing; the bridge sees only opaque bytes; no central store of your data. |
+| "Can the cloud spy on my home?" | Commands pass through the project's bridge and Lambda, which could technically read them (see §2). Neither stores your device states. To rule it out, host both yourself. |
 | "Will this open my LoxBerry to attackers?" | No inbound ports; the plugin only dials out. |
 | "Do my Loxone passwords go to Amazon?" | No — they never leave the LoxBerry. |
 | "What gets exposed?" | Only what you explicitly add, device by device. |
 | "Can I stop it instantly?" | Master off switch, operating-mode pause, and a one-click pairing kill. |
 | "Can someone in the room just shout my gate open?" | Not if you expose it as a garage door — Alexa demands a spoken code first, checked in Amazon's cloud. |
-| "Do I have to trust the project's servers?" | No — every cloud component is open source and self‑hostable. |
+| "Do I have to trust the project's servers?" | For the shared service, yes. The alternative is to host bridge and Lambda yourself; both are open source. |

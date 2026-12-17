@@ -1,22 +1,12 @@
 'use strict';
 
-const { createHash } = require('crypto');
-
 const routing = require('./routing');
 const dispatch = require('./dispatch');
 const pair = require('./pair');
 const outbound = require('./outbound');
 const healthQuery = require('./health-query');
 const clean = require('./clean');
-
-// userId is a routing/identity token whose secrecy the anti-hijack
-// protection depends on — never log it raw (P0 #5 / #13). A short,
-// non-reversible fingerprint still lets an operator correlate the log
-// lines for one plugin.
-function fp(userId) {
-  if (typeof userId !== 'string' || userId.length === 0) return '-';
-  return createHash('sha256').update(userId).digest('hex').slice(0, 8);
-}
+const { fp } = require('./fingerprint');
 
 // WSS /connect lifecycle.
 //
@@ -224,10 +214,10 @@ function handleConnection(ws, _req, log) {
       }
       case 'pair-publish': {
         // Daemon is asking the bridge to stash a one-shot {userId, skillSecret}
-        // tuple keyed by `code`. The bridge already knows this daemon's
-        // userId from the hello — we trust that side and trust the daemon
-        // not to spoof OTHER users' codes (it can only publish under its
-        // own userId, by design).
+        // tuple keyed by `code`. The userId comes from the hello, which is
+        // NOT authenticated in protocol v1: a client that knows another
+        // plugin's userId can publish its own secret under it. The Lambda
+        // therefore checks every report against each row's own secret.
         if (typeof msg.code !== 'string' || !/^[A-HJ-NP-Z2-9]{10}$/.test(msg.code)) {
           log.warn({ uid: fp(state.userId) }, 'pair-publish: invalid code');
           safeSend(ws, { type: 'pair-publish-error', requestId: msg.requestId || null, reason: 'invalid_code' });
@@ -248,9 +238,9 @@ function handleConnection(ws, _req, log) {
       }
       case 'clean-request': {
         // Daemon is asking us to delete its DDB rows. The bridgeUserId is
-        // implicit (state.userId from the hello), so the daemon can ONLY
-        // clean rows it actually owns — no need to trust a client-supplied
-        // id. `scope` is 'revoked' (broken-only) or 'all' (paired with
+        // implicit (state.userId from the hello), so a client can only
+        // clean rows of the id it connected as. That hello is not
+        // authenticated in protocol v1 (findings.md #5b). `scope` is 'revoked' (broken-only) or 'all' (paired with
         // identity rotation on the daemon side).
         const reqId = typeof msg.requestId === 'string' ? msg.requestId : null;
         const scope = msg.scope === 'all' ? 'all' : (msg.scope === 'revoked' ? 'revoked' : null);

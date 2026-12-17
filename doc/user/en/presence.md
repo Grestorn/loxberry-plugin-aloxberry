@@ -189,8 +189,7 @@ In keeping with this plugin's "**you stay in charge**" principle:
     *no one detected* event.
 - **Whole flow still respects Security.** The on/off command rides the same
   end‑to‑end‑authenticated path as every other command (see
-  [security.md](security.md)); the cloud relay still can neither read nor forge
-  it.
+  [security.md](security.md)).
 
 ---
 

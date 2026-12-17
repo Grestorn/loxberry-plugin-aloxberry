@@ -29,9 +29,10 @@ aws/
 by access token in DynamoDB, signs the directive with the per-user HMAC
 `skillSecret`, and POSTs it to **the bridge** — a small relay outside AWS
 (see [`../bridge/README.md`](../bridge/README.md)). The bridge forwards over a persistent
-WebSocket to the user's Loxberry plugin daemon. The bridge is privacy-safe
-by design: end-to-end HMAC means the bridge can't forge directives, and it
-keeps no persistent state. `OAuthHandlerFunction` handles account-linking
+WebSocket to the user's Loxberry plugin daemon. The HMAC
+means the bridge can't alter directives in transit, and it keeps no persistent
+state. Payloads are signed, not encrypted
+(see [`../doc/dev/security-model.md`](../doc/dev/security-model.md)). `OAuthHandlerFunction` handles account-linking
 during Alexa skill setup and redeems short-lived pair codes issued by the
 daemon to bind a user's DynamoDB row to their daemon identity. The Lambdas
 know the bridge's URL via the `BridgeUrl` SAM parameter (in

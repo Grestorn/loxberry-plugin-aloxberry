@@ -17,33 +17,49 @@ AWS-Lambda-Backend — ist öffentlich und überprüfbar. Du kannst genau nachle
 was läuft, und bei Bedarf jede Cloud-Komponente selbst betreiben (siehe
 [setup.md → Eigene Infrastruktur betreiben](setup.md#eigene-infrastruktur-betreiben)).
 
-## 2. Die Bridge ist blind für deine Befehle
+## 2. Die Bridge leitet Befehle weiter, sie erzeugt keine
 
 Zwischen Amazon und deinem LoxBerry sitzt ein kleiner Vermittler, die
 **Bridge**. Sie existiert nur, damit Alexa deinen LoxBerry erreichen kann, ohne
 dass du Ports öffnest oder dein Zuhause ins Internet stellst.
 
-Der entscheidende Punkt: **Die Bridge kann deine Befehle weder lesen noch
-fälschen.**
-
 ```mermaid
 flowchart LR
-    L["☁️ AWS Lambda<br/>(signiert Befehle)"] -->|"versiegelt + signiert"| B["🔁 Bridge<br/>(leitet nur weiter)"]
-    B -->|"versiegelt + signiert"| P["🏠 Dein LoxBerry<br/>(prüft Signatur)"]
+    L["☁️ AWS Lambda<br/>(signiert Befehle)"] -->|"signiert, TLS"| B["🔁 Bridge<br/>(leitet nur weiter)"]
+    B -->|"signiert, TLS"| P["🏠 Dein LoxBerry<br/>(prüft Signatur)"]
     style B fill:#ffe9c7,stroke:#d08a00
 ```
 
-Jeder Befehl wird **Ende-zu-Ende kryptografisch signiert (HMAC-SHA256)** —
-zwischen der AWS-Lambda und deinem Plugin, mit einem Geheimnis, das **nur diese
-beiden** besitzen. Die Bridge sieht nur undurchsichtige, signierte Bytes. Sie
-kann sie weiterreichen oder verweigern — aber sie **kann einen Befehl nicht
-ändern, keinen neuen erfinden und nicht mithören**, was du steuerst. Eine
-bösartige oder kompromittierte Bridge kann dein Haus trotzdem nicht
-fernsteuern.
+Jeder Befehl wird von der AWS-Lambda **kryptografisch signiert (HMAC-SHA256)**
+und von deinem Plugin geprüft. Alles mit falscher Signatur lehnt das Plugin ab,
+und jeden signierten Befehl führt es nur einmal aus.
 
-Die Bridge hat zudem **keine Datenbank** — sie hält Verbindungen nur im
-Arbeitsspeicher und hat nichts, das man sichern oder stehlen könnte. Auf Wunsch
-kannst du die Bridge selbst hosten.
+Was das **nicht** leistet, damit du es selbst einschätzen kannst:
+
+- **Signiert heißt nicht verschlüsselt.** Alle Verbindungen laufen über TLS,
+  aber die Bridge selbst könnte mitlesen, was durch sie hindurchläuft:
+  Gerätenamen, Befehle und Zustände. Sie speichert und protokolliert das nicht.
+- **Beim Verknüpfen läuft der Signaturschlüssel einmal über die Bridge.** Sie
+  hält ihn im Arbeitsspeicher, bis der Code eingelöst wird oder abläuft
+  (10 Minuten). Wäre die Bridge genau dann übernommen, könnte der Angreifer den
+  Schlüssel behalten und selbst Befehle signieren.
+- **Antworten deines Plugins sind noch nicht signiert.** Eine manipulierte
+  Bridge könnte Alexa also einen falschen Zustand melden.
+- **Die AWS-Lambda muss deine Befehle verstehen**, denn Amazon liefert sie dort
+  ab. Wer die Lambda betreibt, könnte deshalb technisch gesehen Befehle mitlesen
+  und die von dir freigegebenen Geräte schalten.
+
+Kurz gesagt: Wer den gemeinsamen Dienst nutzt, vertraut dessen Betreiber. Wenn
+du das nicht möchtest, kannst du
+[beide Teile selbst betreiben](setup.md#eigene-infrastruktur-betreiben). Gib so
+oder so **nichts Sicherheitskritisches** frei, etwa Türöffner, Schlösser oder
+Alarmanlagen.
+
+Die Bridge hat **keine Datenbank**. Sie hält Verbindungen nur im Arbeitsspeicher.
+
+> **Behandle deine Plugin-ID vertraulich.** Das Plugin zeigt nur ihren Anfang an,
+> und mehr braucht auch der Support nie. Veröffentliche die vollständige ID nicht
+> (etwa aus einer alten Logdatei oder einem Screenshot).
 
 ## 3. Dein LoxBerry ist nie aus dem Internet erreichbar
 
@@ -151,10 +167,10 @@ Fehlersuche stehen in **[gates.md](gates.md)**.
 
 | Bedenken | Wie Aloxberry damit umgeht |
 |----------|--------------------------|
-| „Kann die Cloud mein Zuhause ausspähen?" | Ende-zu-Ende-Signatur; die Bridge sieht nur undurchsichtige Bytes; kein zentraler Speicher deiner Daten. |
+| „Kann die Cloud mein Zuhause ausspähen?" | Befehle laufen über Bridge und Lambda des Projekts, die sie technisch gesehen mitlesen könnten (siehe §2). Gerätezustände speichern beide nicht. Ausschließen kannst du es, indem du beides selbst hostest. |
 | „Öffnet das meinen LoxBerry für Angreifer?" | Keine eingehenden Ports; das Plugin wählt sich nur nach außen. |
 | „Gehen meine Loxone-Passwörter zu Amazon?" | Nein — sie verlassen den LoxBerry nie. |
 | „Was wird freigegeben?" | Nur, was du ausdrücklich hinzufügst, Gerät für Gerät. |
 | „Kann ich es sofort stoppen?" | Hauptschalter, Betriebszustand-Pause und Ein-Klick-Verknüpfungslöschung. |
 | „Kann jemand im Raum mein Tor einfach aufrufen?" | Nicht, wenn du es als Garagentor freigibst — Alexa verlangt vorher einen gesprochenen Code, geprüft in Amazons Cloud. |
-| „Muss ich den Servern des Projekts vertrauen?" | Nein — jede Cloud-Komponente ist Open Source und selbst hostbar. |
+| „Muss ich den Servern des Projekts vertrauen?" | Beim gemeinsamen Dienst ja. Die Alternative: Bridge und Lambda selbst hosten, beide sind Open Source. |

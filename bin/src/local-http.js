@@ -324,7 +324,10 @@ class LocalHttpServer {
       log: this.log,
     });
     this.identityRef.current = next;
-    this.log.warn({ before, after: next.userId }, 'identity rotated by user request');
+    this.log.warn(
+      { before: identity.shortUserId(before), after: identity.shortUserId(next.userId) },
+      'identity rotated by user request',
+    );
 
     // The observed pairings table now points at deleted/orphaned DDB rows.
     if (this.pairings) {

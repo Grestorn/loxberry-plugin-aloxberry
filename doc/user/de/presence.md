@@ -201,8 +201,7 @@ Im Sinne des Grundsatzes „**Du behältst die Kontrolle**" dieses Plugins:
     „verlassen" über das *Niemand erkannt*-Ereignis des Raums ab.
 - **Der gesamte Ablauf wahrt die Sicherheit.** Der Ein/Aus-Befehl nimmt denselben
   Ende-zu-Ende-authentifizierten Weg wie jeder andere Befehl (siehe
-  [security.md](security.md)); der Cloud-Vermittler kann ihn weiterhin weder
-  lesen noch fälschen.
+  [security.md](security.md)).
 
 ---
 

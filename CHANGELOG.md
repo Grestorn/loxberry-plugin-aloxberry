@@ -45,6 +45,21 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
   Scenes named `-` (and duplicate scene or mood names) are now left out of
   the scene list Alexa sees; the daemon log names each one it skipped.
   ([#2](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/2))
+- **The plugin reconnects after the bridge replaced its connection.** It used to
+  give up in that case and stay offline until it was restarted.
+
+### Security
+- **Each Alexa command runs only once.** A recorded command can no longer be
+  repeated.
+- **State updates only reach the Alexa accounts you linked yourself**, even if
+  someone else used your Plugin ID.
+- **The Plugin ID is shown shortened** on the Setup page and in the log. Support
+  only needs the first characters; please do not publish the full ID.
+- **Settings in `daemon.env` are no longer executed as shell code**, and the
+  bridge URL is checked more strictly.
+- **Corrected documentation and privacy policy.** They claimed the bridge cannot
+  read commands. Commands are signed, but not encrypted.
+  [What that means for you](doc/user/en/security.md).
 
 ## [1.3.0] — 2026-08-21
 

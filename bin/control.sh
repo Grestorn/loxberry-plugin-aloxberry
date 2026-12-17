@@ -61,14 +61,39 @@ is_running() {
     get_pid >/dev/null
 }
 
-# Source daemon.env if present. Otherwise fall through to whatever the
+# Read daemon.env if present. Otherwise fall through to whatever the
 # parent shell exported (useful for ad-hoc dev `BRIDGE_URL=... start`).
+#
+# The file is PARSED, never sourced: sourcing would run `$(...)` or backticks
+# inside a value as shell code. Only the settings the daemon reads are
+# accepted. When adding a process.env.* knob in bin/src, add it here too.
 load_env() {
     if [ -f "$DAEMON_ENV" ]; then
-        set -a
-        # shellcheck source=/dev/null
-        . "$DAEMON_ENV"
-        set +a
+        local line key value
+        while IFS= read -r line || [ -n "$line" ]; do
+            line="${line%$'\r'}"
+            [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+            if ! [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Z_][A-Z0-9_]*)=(.*)$ ]]; then
+                echo "WARNING: ignoring malformed line in $DAEMON_ENV" >&2
+                continue
+            fi
+            key="${BASH_REMATCH[2]}"
+            value="${BASH_REMATCH[3]}"
+            case "$value" in
+                \"*) value="${value#\"}"; value="${value%%\"*}" ;;
+                \'*) value="${value#\'}"; value="${value%%\'*}" ;;
+                *)   value="${value%%[[:space:]]*}" ;;  # drops trailing "# comment"
+            esac
+            case "$key" in
+                BRIDGE_URL|LOCAL_HTTP_PORT|MS_CONNECTION_MODE|MS_POLL_INTERVAL_MINUTES|\
+                MS_KEEPALIVE_MS|MS_MAX_IDLE_MS|BRIDGE_MAX_IDLE_MS|HEARTBEAT_INTERVAL_MS|\
+                RECONNECT_INITIAL_MS|RECONNECT_MAX_MS|ALOXBERRY_SENSOR_MIN_INTERVAL_MS|\
+                LOG_LEVEL|LOG_KEEPALIVE|LOG_RAW_EVENTS)
+                    export "$key=$value" ;;
+                *)
+                    echo "WARNING: ignoring unknown setting $key in $DAEMON_ENV" >&2 ;;
+            esac
+        done < "$DAEMON_ENV"
     fi
     # Required by the daemon. CONFIG_DIR is the parent of IDENTITY_DIR and
     # also holds devices.json (and daemon.env itself).

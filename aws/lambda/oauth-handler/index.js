@@ -196,6 +196,40 @@ async function distinctBridgeInstalls() {
   return installs;
 }
 
+// Every user row linked to one LoxBerry installation. Paginated: one Scan page
+// stops at 1 MB of rows read BEFORE the filter, so a single call would silently
+// miss rows once the table outgrows a page.
+async function scanUsersByBridgeId(bridgeUserId, extra = {}) {
+  const items = [];
+  let ExclusiveStartKey;
+  do {
+    const page = await getDocClient().send(new ScanCommand({
+      ...extra,
+      TableName: tableNames.users,
+      FilterExpression: 'bridgeUserId = :bu',
+      ExpressionAttributeValues: { ':bu': bridgeUserId },
+      ExclusiveStartKey,
+    }));
+    items.push(...(page.Items || []));
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return items;
+}
+
+// The rows whose OWN skillSecret signed this report.
+//
+// Rows sharing a bridgeUserId normally share one secret, but that is not
+// guaranteed: the bridge's hello is unauthenticated, so someone who knows a
+// Plugin ID can link their own account under it with a secret of their choice.
+// Checking each row separately means a report only ever reaches rows paired
+// with the daemon that signed it, and a foreign row cannot block the others.
+function rowsMatchingSignature(users, { body, timestamp, signature }) {
+  return users.filter((u) =>
+    /^[0-9a-f]{64}$/i.test(u.skillSecret || '') && verifyRequest({
+      secret: Buffer.from(u.skillSecret, 'hex'), body, timestamp, signature,
+    }));
+}
+
 // -----------------------------------------------------------------------------
 // Entry point
 // -----------------------------------------------------------------------------
@@ -209,6 +243,7 @@ exports._test = {
   parseClientCredentials,
   timingSafeEqualStrings,
   isAllowedRedirectUri,
+  rowsMatchingSignature,
   pickLocale,
   normalizeLocale,
   t,
@@ -359,7 +394,7 @@ async function handleAuthorizePost(event) {
       values: { ...form, pairCode: '' }, // clear the bad/used code so the user doesn't retry it
     }));
   }
-  log.info('oauth.pair.redeemed', { bridgeUserId: redeemed.userId });
+  log.info('oauth.pair.redeemed', { bridgeUserId: redeemed.userId.slice(0, 8) });
 
   // ---- Beta connection cap ------------------------------------------------
   // Enforced here (after redemption) because we need the bridgeUserId to tell
@@ -379,7 +414,7 @@ async function handleAuthorizePost(event) {
       log.warn('oauth.beta.cap_reached', {
         limit,
         distinctInstalls: installs.size,
-        bridgeUserId: redeemed.userId,
+        bridgeUserId: redeemed.userId.slice(0, 8),
       });
       return htmlResponse(403, renderBetaFullPage(limit, locale));
     }
@@ -696,25 +731,20 @@ async function handleEvent(event) {
   }
 
   // ---- 3. Look up users sharing this bridgeUserId --------------------------
-  // Many Alexa accounts can pair against the same daemon — they all share
-  // the bridgeUserId + skillSecret but have their own lwaRefreshToken. The
-  // scan filter is short-lived (handful of users in practice); a GSI is a
+  // Many Alexa accounts can pair against the same daemon — they share the
+  // bridgeUserId + skillSecret but have their own lwaRefreshToken. A GSI is a
   // Phase-5 optimization if this ever grows.
-  const scan = await getDocClient().send(new ScanCommand({
-    TableName: tableNames.users,
-    FilterExpression: 'bridgeUserId = :bu',
-    ExpressionAttributeValues: { ':bu': body.bridgeUserId },
-  }));
-  const allUsers = (scan.Items || []).filter((u) => u.skillSecret && u.lwaRefreshToken);
+  const allUsers = (await scanUsersByBridgeId(body.bridgeUserId))
+    .filter((u) => u.skillSecret && u.lwaRefreshToken);
   // Split off rows whose refresh token has been revoked (LWA returned
   // `invalid_grant` on a previous fanout). These users must re-link the skill
   // in the Alexa app before traffic can resume; trying their dead refresh
   // token on every ChangeReport just turns the log into a firehose (see
   // commit-history note: one install once produced ~15k failures/day). The
   // flag is cleared automatically on AcceptGrant when the user re-links.
-  const users        = allUsers.filter((u) => !u.lwaRevoked);
-  const skippedRevoked = allUsers.length - users.length;
-  if (users.length === 0) {
+  const activeUsers    = allUsers.filter((u) => !u.lwaRevoked);
+  const skippedRevoked = allUsers.length - activeUsers.length;
+  if (activeUsers.length === 0) {
     log.warn('event.no_matching_users', {
       requestId,
       bridgeUserId: body.bridgeUserId.slice(0, 8),
@@ -725,23 +755,25 @@ async function handleEvent(event) {
   }
 
   // ---- 4. Verify daemon HMAC ----------------------------------------------
-  // skillSecret is shared across all users with the same bridgeUserId (set
-  // at pair time, never rotated by linking another account), so any user
-  // row's secret will do.
-  const timestamp = headerValue(event, HEADER_ALOXBERRY_TIMESTAMP);
-  const signature = headerValue(event, HEADER_ALOXBERRY_SIGNATURE);
-  const skillSecretHex = users[0].skillSecret;
-  const skillSecretBytes = Buffer.from(skillSecretHex, 'hex');
-  const hmacOk = verifyRequest({
-    secret:    skillSecretBytes,
+  const users = rowsMatchingSignature(activeUsers, {
     body:      rawBody,
-    timestamp,
-    signature,
+    timestamp: headerValue(event, HEADER_ALOXBERRY_TIMESTAMP),
+    signature: headerValue(event, HEADER_ALOXBERRY_SIGNATURE),
   });
-  if (!hmacOk) {
+  if (users.length === 0) {
     log.warn('event.hmac_failed', { requestId, bridgeUserId: body.bridgeUserId.slice(0, 8) });
     // Forged / replayed / clock-skewed. 401 — bridge will log + drop.
     return jsonResponse(401, { error: 'invalid_signature' });
+  }
+  if (users.length < activeUsers.length) {
+    // One Plugin ID, several secrets: somebody linked under an ID that is not
+    // theirs. Worth an operator's look.
+    log.warn('event.secret_mismatch', {
+      requestId,
+      bridgeUserId: body.bridgeUserId.slice(0, 8),
+      matching: users.length,
+      foreign:  activeUsers.length - users.length,
+    });
   }
 
   // ---- 5. Fan out: one Event-Gateway POST per user ------------------------
@@ -926,13 +958,9 @@ async function handleHealthQuery(event) {
   }
 
   // Same scan shape as handleEvent. Beta scale — a GSI is a Phase-5 optimization.
-  const scan = await getDocClient().send(new ScanCommand({
-    TableName: tableNames.users,
-    FilterExpression: 'bridgeUserId = :bu',
-    ExpressionAttributeValues: { ':bu': bridgeUserId },
+  const all = await scanUsersByBridgeId(bridgeUserId, {
     ProjectionExpression: 'userId, lwaRevoked, lwaRevokedAt',
-  }));
-  const all = scan.Items || [];
+  });
   const revoked = all
     .filter((u) => u.lwaRevoked === true)
     .map((u) => ({ alexaUserId: u.userId, revokedAt: u.lwaRevokedAt || null }));
@@ -985,13 +1013,10 @@ async function handleClean(event) {
     return jsonResponse(400, { error: 'invalid_scope' });
   }
 
-  const scan = await getDocClient().send(new ScanCommand({
-    TableName: tableNames.users,
-    FilterExpression: 'bridgeUserId = :bu',
-    ExpressionAttributeValues: { ':bu': bridgeUserId },
+  const rows = await scanUsersByBridgeId(bridgeUserId, {
     ProjectionExpression: 'userId, lwaRevoked',
-  }));
-  const candidates = (scan.Items || []).filter(
+  });
+  const candidates = rows.filter(
     (u) => scope === 'all' || u.lwaRevoked === true,
   );
 

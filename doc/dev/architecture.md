@@ -14,11 +14,12 @@ box directly on the internet. Aloxberry rejects that. Instead:
   skills require a Lambda endpoint anyway).
 - The backend hands directives to the bridge, which relays them down the
   already‑open socket to the right plugin.
-- **End‑to‑end HMAC** between Lambda and plugin means the bridge — the only
-  multi‑tenant, publicly reachable hop — is a *blind relay*.
+- **HMAC signatures** between Lambda and plugin mean the bridge — the only
+  multi‑tenant, publicly reachable hop — cannot alter a directive in transit.
+  They do not hide it: see [security-model.md](security-model.md).
 
 The result: many independent LoxBerry installs share one free backend, nobody
-opens a port, and no intermediary can read or forge a user's commands.
+opens a port, and directives are authenticated from Lambda to plugin.
 
 ## The four parts
 
@@ -47,7 +48,7 @@ sequenceDiagram
     L->>D: lookup userId → skillSecret
     L->>L: HMAC-sign directive (skillSecret)
     L->>B: POST /dispatch (signed)
-    B->>P: WSS "directive" frame (opaque to B)
+    B->>P: WSS "directive" frame (signed, readable by B)
     P->>P: verify HMAC, route by namespace
     P->>M: jdev/sps/io/<uuid>/On
     M-->>P: ack
@@ -57,8 +58,8 @@ sequenceDiagram
     AX-->>U: "OK"
 ```
 
-Key point: the bridge in the middle never parses `directive` or `response`. It
-matches `userId` → socket and forwards bytes. The HMAC is verified only at the
+Key point: the bridge in the middle does not interpret `directive` or
+`response`, although both reach it in plaintext. It matches `userId` → socket and forwards bytes. The HMAC is verified only at the
 plugin, signed only at the Lambda.
 
 ## Account linking flow (pair‑code model)

@@ -123,14 +123,14 @@ cloud — you can run the two cloud pieces yourself:
 - **Your own bridge.** A small, stateless relay (Node.js). The recommended
   deployment is Docker Compose + Caddy, which obtains a Let's Encrypt
   certificate automatically; Cloudflare Tunnel is supported for
-  CGNAT / no‑public‑IP situations. Then just set its URL in the *Setup* tab's
-  **Bridge URL** field. Full instructions: [`bridge/README.md`](../../../bridge/README.md)
+  CGNAT / no‑public‑IP situations. Set its URL in the *Setup* tab's
+  **Bridge URL** field. A bridge only works together with **your own Lambda
+  backend** (next point), because each backend talks to exactly one bridge. Full instructions: [`bridge/README.md`](../../../bridge/README.md)
   · technical background: [dev docs → Bridge](../../dev/bridge.md).
 - **Your own AWS Lambda backend.** Deployed with AWS SAM from the
   [`aws/`](../../../aws/) directory. This means your own private Alexa skill.
   Technical background: [dev docs → AWS backend](../../dev/aws-backend.md).
 
-Because commands are signed end‑to‑end, even when you use the community bridge
-it never sees your commands in the clear (see [security.md](security.md)).
-Self‑hosting is about **independence and control**, not about plugging a
-security hole.
+With the shared service, bridge and Lambda could technically read your commands
+(details in [security.md](security.md)). If you do not want to trust the
+operator with that, host **both** parts yourself.

@@ -6,6 +6,7 @@ const routing = require('./routing');
 const dispatch = require('./dispatch');
 const pair = require('./pair');
 const notify = require('./notify');
+const { fp } = require('./fingerprint');
 
 // HTTP route handlers.
 //
@@ -155,7 +156,7 @@ async function handleDispatch(req, res, log) {
   // 4. Find the plugin's socket.
   const ws = routing.get(body.userId);
   if (!ws || ws.readyState !== ws.OPEN) {
-    log.info({ userId: body.userId }, '/dispatch: plugin offline');
+    log.info({ uid: fp(body.userId) }, '/dispatch: plugin offline');
     return writeJson(res, 504, { error: 'offline' });
   }
 
@@ -171,7 +172,7 @@ async function handleDispatch(req, res, log) {
       headers: body.headers,
     }));
   } catch (err) {
-    log.warn({ userId: body.userId, err: err.message }, '/dispatch: send failed');
+    log.warn({ uid: fp(body.userId), err: err.message }, '/dispatch: send failed');
     // Cancel the awaiter we just registered so it doesn't leak until timeout.
     dispatch.rejectAllForUser(body.userId, 'send_failed');
     return writeJson(res, 504, { error: 'send_failed' });
@@ -183,7 +184,7 @@ async function handleDispatch(req, res, log) {
     return writeJson(res, 200, response ?? {});
   } catch (err) {
     const reason = err.message || 'dispatch_error';
-    log.info({ userId: body.userId, requestId, reason }, '/dispatch: failed');
+    log.info({ uid: fp(body.userId), requestId, reason }, '/dispatch: failed');
     if (reason === 'dispatch_timeout') {
       return writeJson(res, 504, { error: 'timeout' });
     }
@@ -228,7 +229,7 @@ function handlePair(req, res, log) {
     return writeJson(res, 404, { error: 'not_found' });
   }
   log.info(
-    { codePrefix: code.slice(0, 2), userId: entry.userId, pairTableSize: pair.size() },
+    { codePrefix: code.slice(0, 2), uid: fp(entry.userId), pairTableSize: pair.size() },
     '/pair: code consumed',
   );
   return writeJson(res, 200, entry);

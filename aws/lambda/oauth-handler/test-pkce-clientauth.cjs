@@ -8,7 +8,7 @@ const { _test } = require('./index');
 const {
   isValidCodeVerifier, pkceS256Challenge, verifyPkce,
   parseClientCredentials, timingSafeEqualStrings,
-  isAllowedRedirectUri,
+  isAllowedRedirectUri, rowsMatchingSignature,
   pickLocale, normalizeLocale, t,
 } = _test;
 
@@ -180,6 +180,29 @@ test('t — translation lookup, fallback, and {var} interpolation', () => {
   eq(t('de', 'pair.err_timeout', { ms: 5000 }),
      'Die Bridge hat nicht innerhalb von 5000 ms geantwortet. Bitte erneut versuchen.',
      'ms interpolated (de)');
+});
+
+test('rowsMatchingSignature — a report only reaches rows with the signing secret', () => {
+  const { createHmac, randomBytes } = require('crypto');
+  const mine = randomBytes(32).toString('hex');
+  const foreign = randomBytes(32).toString('hex');
+  const body = '{"bridgeUserId":"x","changeReport":{}}';
+  const timestamp = String(Date.now());
+  const signed = (secret) => ({
+    body, timestamp,
+    signature: createHmac('sha256', secret).update(`${timestamp}\n${body}`).digest('hex'),
+  });
+  const ids = (rows, report) => rowsMatchingSignature(rows, report).map((r) => r.userId).join(',');
+  const rows = [
+    { userId: 'attacker', skillSecret: foreign },
+    { userId: 'a', skillSecret: mine },
+    { userId: 'b', skillSecret: mine },
+    { userId: 'broken', skillSecret: 'not-hex' },
+  ];
+  eq(ids(rows, signed(Buffer.from(mine, 'hex'))), 'a,b', 'foreign row first does not block the owner');
+  eq(ids(rows, signed(Buffer.from(foreign, 'hex'))), 'attacker', 'foreign report stays with the foreign row');
+  eq(ids(rows, signed(randomBytes(32))), '', 'unknown secret matches nothing');
+  eq(ids(rows, signed(Buffer.alloc(0))), '', 'malformed secret never acts as an empty key');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

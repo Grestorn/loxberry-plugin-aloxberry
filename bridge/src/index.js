@@ -38,6 +38,13 @@ const MAX_CONNECTIONS =
 const MAX_CONNECTIONS_PER_IP =
   Number.parseInt(process.env.MAX_CONNECTIONS_PER_IP, 10) || 50;
 
+// Largest WebSocket frame accepted from a plugin. The `ws` default is 100 MB,
+// and it applies before the hello, so any client could exhaust memory. The
+// biggest legitimate frame is a Discovery response for a large house
+// (Alexa caps it at 300 endpoints), which stays well below this.
+const WS_MAX_PAYLOAD_BYTES =
+  Number.parseInt(process.env.WS_MAX_PAYLOAD_BYTES, 10) || 4 * 1024 * 1024;
+
 let totalConns = 0;
 const connsByIp = new Map();
 
@@ -61,7 +68,7 @@ const server = http.createServer((req, res) => {
   httpHandlers.handleRequest(req, res, log);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
 server.on('upgrade', (req, socket, head) => {
   const path = req.url.split('?', 1)[0];

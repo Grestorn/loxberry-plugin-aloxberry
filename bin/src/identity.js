@@ -31,6 +31,13 @@ const FILE_SKILL_SECRET = 'skillSecret';
 const USER_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const SKILL_SECRET_RE = /^[0-9a-f]{64}$/i;
 
+// The full userId is enough to claim this plugin's slot on the bridge, and
+// daemon logs get posted in forums. Log only this prefix: it is what the
+// Status page shows and what support needs to find the matching Lambda logs.
+function shortUserId(userId) {
+  return typeof userId === 'string' && userId ? `${userId.slice(0, 8)}...` : '-';
+}
+
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
@@ -92,14 +99,14 @@ function loadOrCreate({ identityDir, log }) {
     // this in a log without expecting it, the identity file is missing or
     // corrupted and existing Alexa links will stop working until re-paired.
     log?.warn?.(
-      { identityDir, fileExisted: hadUserIdFile, newUserId: userId },
+      { identityDir, fileExisted: hadUserIdFile, newUserId: shortUserId(userId) },
       'identity: generated new userId (existing Alexa pairings invalidated)',
     );
   } else {
     // Log the loaded case at INFO so a normal startup confirms which
     // identity is in use — helpful to spot two-daemon-on-one-host
     // misconfigurations where each daemon has a different identity file.
-    log?.info?.({ identityDir, userId }, 'identity: loaded existing userId');
+    log?.info?.({ identityDir, userId: shortUserId(userId) }, 'identity: loaded existing userId');
   }
   if (!skillSecret) {
     skillSecret = generateSkillSecret();
@@ -148,6 +155,7 @@ function rotate({ identityDir, log }) {
 module.exports = {
   loadOrCreate,
   rotate,
+  shortUserId,
   // Exposed for tests + the local-http handler to validate inbound shapes.
   USER_ID_RE,
   SKILL_SECRET_RE,

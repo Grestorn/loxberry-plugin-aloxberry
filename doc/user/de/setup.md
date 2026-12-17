@@ -128,15 +128,16 @@ verwenden — du kannst die beiden Cloud-Teile selbst betreiben:
 - **Eigene Bridge.** Ein kleiner, zustandsloser Vermittler (Node.js).
   Empfohlene Bereitstellung: Docker Compose + Caddy, das automatisch ein
   Let's-Encrypt-Zertifikat besorgt; Cloudflare Tunnel wird für
-  CGNAT-/Keine-öffentliche-IP-Fälle unterstützt. Danach einfach die URL im Tab
-  *Einrichtung* im Feld **Bridge-URL** eintragen. Vollständige Anleitung:
+  CGNAT-/Keine-öffentliche-IP-Fälle unterstützt. Die URL trägst du im Tab
+  *Einrichtung* im Feld **Bridge-URL** ein. Eine eigene Bridge funktioniert nur
+  zusammen mit dem **eigenen Lambda-Backend** (nächster Punkt), weil jedes
+  Backend mit genau einer Bridge spricht. Vollständige Anleitung:
   [`bridge/README.md`](../../../bridge/README.md) · technischer Hintergrund:
   [Dev-Doku → Bridge](../../dev/bridge.md).
 - **Eigenes AWS-Lambda-Backend.** Mit AWS SAM aus dem Verzeichnis
   [`aws/`](../../../aws/) bereitgestellt. Das bedeutet deinen eigenen privaten
   Alexa-Skill. Technischer Hintergrund: [Dev-Doku → AWS-Backend](../../dev/aws-backend.md).
 
-Da Befehle Ende-zu-Ende signiert sind, sieht selbst die Community-Bridge deine
-Befehle nie im Klartext (siehe [security.md](security.md)).
-Selbst-Hosting geht es um **Unabhängigkeit und Kontrolle**, nicht darum, eine
-Sicherheitslücke zu schließen.
+Beim gemeinsamen Dienst könnten Bridge und Lambda deine Befehle technisch
+gesehen mitlesen (Details in [security.md](security.md)). Wenn du dem Betreiber
+dieses Vertrauen nicht geben möchtest, hoste **beide** Teile selbst.
