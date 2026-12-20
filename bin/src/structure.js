@@ -706,6 +706,9 @@ class StructureCache extends EventEmitter {
           // defaults block so the picker seeds the field uniformly with the
           // other per-device booleans.
           timedSwitchPulse:        info.timedSwitchPulse === true,
+          // LightControllerV2 "turn on = next mood" opt-in, always false by
+          // default (seeded like timedSwitchPulse).
+          lightTurnOnNextMood:     info.lightTurnOnNextMood === true,
           thermostatUseOverride:   info.thermostatUseOverride === true,
           thermostatOverrideHours: Number.isFinite(info.thermostatOverrideHours)
                                      ? info.thermostatOverrideHours : 12,

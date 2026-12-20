@@ -312,6 +312,11 @@ class DevicesConfig extends EventEmitter {
         // behaviour for existing devices.json entries. Only meaningful for
         // TimedSwitch endpoints; ignored otherwise.
         timedSwitchPulse:        d.timedSwitchPulse === true,
+        // LightControllerV2 "turn on = next mood". When true, PowerController
+        // .TurnOn sends `plus` (next mood, like a wall-switch click) instead of
+        // `On`. Default false keeps the previous behaviour. Only meaningful for
+        // LightControllerV2 endpoints; ignored otherwise.
+        lightTurnOnNextMood:     d.lightTurnOnNextMood === true,
         // Step size used for AdjustVolume when Alexa sends volumeDefault=true
         // ("louder"/"quieter" with no explicit amount). Clamped 1..50 so a
         // hand-edited devices.json can't push a runaway step.
@@ -503,6 +508,8 @@ class DevicesConfig extends EventEmitter {
         thermostatOverrideHours: clampOverrideHours(d.thermostatOverrideHours),
         // TimedSwitch timed-trigger flag — handler reads it in _handlePower.
         timedSwitchPulse:        d.timedSwitchPulse === true,
+        // LightControllerV2 next-mood flag — handler reads it in _handlePower.
+        lightTurnOnNextMood:     d.lightTurnOnNextMood === true,
         // Volume step (Speaker AdjustVolume) — only meaningful for
         // AudioZone endpoints. Handler reads at directive time.
         audioVolumeStep:         clampVolumeStep(d.audioVolumeStep),

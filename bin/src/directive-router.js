@@ -1995,6 +1995,12 @@ class DirectiveRouter {
         // value=1, but the dimmer stays at 0 or jumps to an old level. So
         // TurnOn sends a position and TurnOff the documented `off`.
         command = targetOn ? String(this._dimmerOnPosition(endpoint)) : 'off';
+      } else if (ctrl?.type === 'LightControllerV2' && endpoint.lightTurnOnNextMood && targetOn) {
+        // LightControllerV2 with the per-device "turn on = next mood" option
+        // (issue #7). `plus` steps to the next mood like a click on the wall
+        // switch, so "Alexa, turn on <room>" repeated cycles the moods. TurnOff
+        // still sends `Off` below.
+        command = 'plus';
       } else if (ctrl?.type === 'TimedSwitch' && endpoint.timedSwitchPulse && targetOn) {
         // TimedSwitch with the per-device "trigger the timer" option enabled.
         // Plain TurnOn → `On` makes it permanently on (deactivationDelay=-1);

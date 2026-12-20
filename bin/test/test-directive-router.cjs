@@ -825,6 +825,45 @@ function newRouter(endpoints, opts) {
     eq(mock.calls[0].command, 'On', 'TurnOn → On (permanent, default behaviour)');
   });
 
+  // ---- LightControllerV2 "turn on = next mood" opt-in (issue #7) ---------
+  function lightV2PowerEnv(nextMood) {
+    const endpoints = [{
+      endpointId: 'alexa-lcv2p-uuid', friendlyName: 'Living Room',
+      displayCategories: ['LIGHT'], capabilities: ['PowerController'],
+      uuid: 'lcv2p-uuid', msNo: 1, lightTurnOnNextMood: nextMood,
+    }];
+    const structureCache = mockStructure([{ uuid: 'lcv2p-uuid', type: 'LightControllerV2', states: {} }]);
+    return { endpoints, structureCache, stateCache: mockStateCache({}) };
+  }
+  async function lightV2Power(nextMood, name) {
+    const env = lightV2PowerEnv(nextMood);
+    const { router, mock } = newRouter(env.endpoints, {
+      structureCache: env.structureCache, stateCache: env.stateCache,
+    });
+    await router.handle({
+      header: { namespace: 'Alexa.PowerController', name, payloadVersion: '3', messageId: 'lcv2p' },
+      endpoint: { endpointId: 'alexa-lcv2p-uuid' },
+      payload: {},
+    });
+    return mock.calls;
+  }
+
+  await test('LightControllerV2 with next-mood opt-in: TurnOn sends "plus"', async () => {
+    const calls = await lightV2Power(true, 'TurnOn');
+    eq(calls.length, 1, 'one Loxone call');
+    eq(calls[0].command, 'plus', 'TurnOn → plus (next mood, like a switch click)');
+  });
+
+  await test('LightControllerV2 with next-mood opt-in: TurnOff still sends "Off"', async () => {
+    const calls = await lightV2Power(true, 'TurnOff');
+    eq(calls[0].command, 'Off', 'TurnOff unchanged');
+  });
+
+  await test('LightControllerV2 without opt-in: TurnOn sends "On" as before', async () => {
+    const calls = await lightV2Power(false, 'TurnOn');
+    eq(calls[0].command, 'On', 'default behaviour unchanged');
+  });
+
   await test('TimedSwitch exposed as SceneController: Discovery + Activate→pulse', async () => {
     const env = timedSwitchEnv({
       capabilities: ['SceneController'], displayCategories: ['SCENE_TRIGGER'],
