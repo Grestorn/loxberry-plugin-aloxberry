@@ -1,0 +1,43 @@
+name: Tests
+
+# Runs the daemon unit tests (bin/test/test-*.cjs) on every push and pull
+# request. They need no Miniserver, LoxBerry or network; the e2e-*.cjs
+# scripts in the same folder do and are not run here.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 18 is the minimum in preinstall.sh / engines.node, 20 ships with
+        # Debian Trixie (LoxBerry 4), 22 is the current LTS.
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: bin/package-lock.json
+      - name: Install
+        working-directory: bin
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run unit tests
+        working-directory: bin
+        shell: bash
+        run: |
+          failed=0
+          for f in test/test-*.cjs; do
+            echo "::group::$f"
+            node "$f" || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
