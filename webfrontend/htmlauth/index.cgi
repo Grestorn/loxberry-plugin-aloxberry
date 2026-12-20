@@ -884,6 +884,10 @@ sub sanitize_devices {
             timedSwitchPulse        => (exists $d->{timedSwitchPulse}
                                         ? ($d->{timedSwitchPulse} ? JSON::PP::true : JSON::PP::false)
                                         : JSON::PP::false),
+            # LightControllerV2 "turn on = next mood" opt-in. Default false.
+            lightTurnOnNextMood     => (exists $d->{lightTurnOnNextMood}
+                                        ? ($d->{lightTurnOnNextMood} ? JSON::PP::true : JSON::PP::false)
+                                        : JSON::PP::false),
             thermostatOverrideHours => $override_hours,
             audioVolumeStep         => $vol_step,
             # Sensor polarity (Motion/Contact). Default TRUE — the only

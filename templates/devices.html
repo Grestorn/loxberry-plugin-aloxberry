@@ -333,6 +333,7 @@
     reverseAxis:   '<TMPL_VAR NAME=DEVICES.REVERSE_AXIS ESCAPE=JS>',
     timedTriggerSls: '<TMPL_VAR NAME=DEVICES.TIMED_TRIGGER_SLS ESCAPE=JS>',
     timedTriggerCsw: '<TMPL_VAR NAME=DEVICES.TIMED_TRIGGER_CSW ESCAPE=JS>',
+    lightTurnOnNextMood: '<TMPL_VAR NAME=DEVICES.LIGHT_TURNON_NEXT_MOOD ESCAPE=JS>',
     useOverride:   '<TMPL_VAR NAME=DEVICES.USE_OVERRIDE ESCAPE=JS>',
     overrideHours: '<TMPL_VAR NAME=DEVICES.OVERRIDE_HOURS ESCAPE=JS>',
     volumeStep:    '<TMPL_VAR NAME=DEVICES.VOLUME_STEP ESCAPE=JS>',
@@ -355,6 +356,7 @@
     reverseAxis:      '<TMPL_VAR NAME=DEVICES.TIP_REVERSE_AXIS ESCAPE=JS>',
     timedTriggerSls:  '<TMPL_VAR NAME=DEVICES.TIP_TIMED_TRIGGER_SLS ESCAPE=JS>',
     timedTriggerCsw:  '<TMPL_VAR NAME=DEVICES.TIP_TIMED_TRIGGER_CSW ESCAPE=JS>',
+    lightTurnOnNextMood: '<TMPL_VAR NAME=DEVICES.TIP_LIGHT_TURNON_NEXT_MOOD ESCAPE=JS>',
     useOverride:      '<TMPL_VAR NAME=DEVICES.TIP_USE_OVERRIDE ESCAPE=JS>',
     overrideHours:    '<TMPL_VAR NAME=DEVICES.TIP_OVERRIDE_HOURS ESCAPE=JS>',
     volumeStep:       '<TMPL_VAR NAME=DEVICES.TIP_VOLUME_STEP ESCAPE=JS>',
@@ -854,6 +856,17 @@
         'PowerController', pulseOn,
         isSls ? tip.timedTriggerSls : tip.timedTriggerCsw));
     }
+    // LightControllerV2 "turn on = next mood" opt-in (issue #7). Gated by
+    // PowerController; TurnOn then sends `plus` like a wall-switch click.
+    if (ctrl && ctrl.type === 'LightControllerV2') {
+      var nextMoodOn = capActive('PowerController');
+      var nextMoodCb = el('input', {
+        type: 'checkbox', checked: boolWithTypeDefault('lightTurnOnNextMood'),
+        'data-nextmood': '1', 'data-uuid': d.uuid,
+      });
+      settingChildren.push(settingRow([nextMoodCb, ' ' + i18n.lightTurnOnNextMood],
+        'PowerController', nextMoodOn, tip.lightTurnOnNextMood));
+    }
     // Thermostat override checkbox + duration.
     if (typeCanHave('ThermostatController')) {
       var thermoOn = capActive('ThermostatController');
@@ -1074,6 +1087,8 @@
       // TimedSwitch timed-trigger opt-in. Always seeds false (no type
       // defaults it on); the daemon ignores it for non-TimedSwitch controls.
       timedSwitchPulse: !!(ctrl.defaults && ctrl.defaults.timedSwitchPulse),
+      // LightControllerV2 next-mood opt-in. Always seeds false.
+      lightTurnOnNextMood: !!(ctrl.defaults && ctrl.defaults.lightTurnOnNextMood),
       // Volume step (Speaker AdjustVolume) — same idempotent-pre-seed pattern.
       audioVolumeStep: (ctrl.defaults && ctrl.defaults.audioVolumeStep) || 5,
       // Sensor polarity (Motion/Contact). Seed from the type default —
@@ -1329,6 +1344,10 @@
     }
     if (uuid && t.getAttribute && t.getAttribute('data-timedpulse')) {
       updateField(uuid, 'timedSwitchPulse', t.checked);
+      return;
+    }
+    if (uuid && t.getAttribute && t.getAttribute('data-nextmood')) {
+      updateField(uuid, 'lightTurnOnNextMood', t.checked);
       return;
     }
     var thermo = t.getAttribute && t.getAttribute('data-thermo');
