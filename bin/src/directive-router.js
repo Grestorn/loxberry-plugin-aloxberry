@@ -580,6 +580,10 @@ class DirectiveRouter {
     // absent so the daemon still serves a useful catalogue during cold start.
     this.structureCache = structureCache || null;
     this.stateCache     = stateCache     || null;
+    // Last non-zero position per Dimmer uuid, so TurnOn can restore the level
+    // the user had before switching off (see _dimmerOnPosition). In memory
+    // only: after a daemon restart TurnOn falls back to the dimmer's max.
+    this._lastDimmerPos = new Map();
     this.setEndpoints(endpoints);
   }
 
@@ -1984,6 +1988,13 @@ class DirectiveRouter {
           const hours = endpoint.ventilationOverrideHours || 24;
           command = this._buildVentSetTimer({ hours, speed: 0, modeId: currentMode });
         }
+      } else if (ctrl?.type === 'Dimmer') {
+        // Dimmer (issue #7): `On`/`Off` are not in the Dimmer grammar, which
+        // is a position `{pos}` plus `off` (Structure File V17 p.59, same as
+        // _handleSetBrightness). The Miniserver answers `On` with HTTP 200 and
+        // value=1, but the dimmer stays at 0 or jumps to an old level. So
+        // TurnOn sends a position and TurnOff the documented `off`.
+        command = targetOn ? String(this._dimmerOnPosition(endpoint)) : 'off';
       } else if (ctrl?.type === 'TimedSwitch' && endpoint.timedSwitchPulse && targetOn) {
         // TimedSwitch with the per-device "trigger the timer" option enabled.
         // Plain TurnOn → `On` makes it permanently on (deactivationDelay=-1);
@@ -2406,6 +2417,7 @@ class DirectiveRouter {
         return errorResponse(h, 'ENDPOINT_UNREACHABLE',
           `Loxone command failed: ${dres.category} ${dres.stderr || ''}`.trim());
       }
+      if (target > 0) this._lastDimmerPos.set(endpoint.uuid, pos);
       return this._colorPickerResponse(h, endpointId, {
         brightness: target,
         powerState: target === 0 ? 'OFF' : 'ON',
@@ -3324,11 +3336,23 @@ class DirectiveRouter {
     const min = readNum(control.states?.min);
     const max = readNum(control.states?.max);
     const position = posEntry.value;
+    if (position > 0) this._lastDimmerPos.set(endpoint.uuid, position);
     return {
       brightness: dimmerToBrightness(position, min, max),
       powerState: position === 0 ? 'OFF' : 'ON',
-      min, max,
+      min, max, position,
     };
+  }
+
+  // Position for PowerController.TurnOn on a Dimmer: the current position if
+  // the dimmer is already on, else the last non-zero position seen since the
+  // daemon started, else the control's max (100 when min/max are unknown).
+  _dimmerOnPosition(endpoint) {
+    const st = this._resolveDimmerState(endpoint);
+    if (st && st.position > 0) return st.position;
+    const last = this._lastDimmerPos.get(endpoint.uuid);
+    if (Number.isFinite(last) && last > 0) return last;
+    return Number.isFinite(st?.max) && st.max > 0 ? st.max : 100;
   }
 
   // Current fan speed slot. Returns the stringified numeric slot index
