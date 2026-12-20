@@ -3706,6 +3706,62 @@ function newRouter(endpoints, opts) {
     eq(modes[0]?.modeResources?.friendlyNames?.[0]?.value?.text, 'Off', 'All Off label from details');
   });
 
+  // ---- Duplicate mode names (issue #9) ------------------------------------
+  // Alexa drops the WHOLE Discover.Response when two modes of one controller
+  // share a friendlyName, so Radio, Sequential and AudioZone favorites must
+  // go through the same duplicate filter as the light moods.
+  async function discoverModes(env, instance) {
+    const { router } = newRouter(env.endpoints, env);
+    const resp = await router.handle({
+      header: { namespace: 'Alexa.Discovery', name: 'Discover', payloadVersion: '3', messageId: 'dup' },
+      payload: { scope: { type: 'BearerToken', token: 't' } },
+    });
+    const ep = resp?.event?.payload?.endpoints?.[0];
+    const mc = ep?.capabilities?.find((c) => c.interface === 'Alexa.ModeController' && c.instance === instance);
+    return (mc?.configuration?.supportedModes || []).map((m) => ({
+      value: m.value, name: m.modeResources?.friendlyNames?.[0]?.value?.text,
+    }));
+  }
+  function noDuplicateNames(modes, label) {
+    const names = modes.map((m) => m.name.toLowerCase());
+    eq(new Set(names).size, names.length, `${label}: no two modes share a name`);
+  }
+
+  await test('Radio Discovery: duplicate output names are advertised once (#9)', async () => {
+    const modes = await discoverModes(radioEnv({ outputs: { 1: 'Heizen', 2: 'Heizen', 3: 'Kühlen' } }), 'Aloxberry.Radio');
+    noDuplicateNames(modes, 'Radio');
+    eq(modes.map((m) => m.value).join(','), '1,3', 'first "Heizen" (id 1) wins, id 2 dropped');
+  });
+
+  await test('Radio Discovery: output named like the All-Off label is dropped (#9)', async () => {
+    const modes = await discoverModes(radioEnv({ outputs: { 1: 'Aus', 2: 'Ein' }, allOff: 'Aus' }), 'Aloxberry.Radio');
+    noDuplicateNames(modes, 'Radio');
+    eq(modes.map((m) => m.value).join(','), '0,2', 'All-Off (id 0) wins over output "Aus"');
+  });
+
+  await test('Sequential Discovery: sequence named "None" and duplicates are dropped (#9)', async () => {
+    const env = sequentialEnv({ sequences: [
+      { id: 1, name: 'None' }, { id: 2, name: 'Party' }, { id: 3, name: 'party!' },
+    ] });
+    const modes = await discoverModes(env, 'Aloxberry.Sequence');
+    noDuplicateNames(modes, 'Sequential');
+    eq(modes.map((m) => m.value).join(','), '0,2', 'synthesized None (id 0) and first "Party" win');
+  });
+
+  await test('AudioZone Discovery: favorite saved twice is advertised once (#9)', async () => {
+    const list = JSON.stringify({ getroomfavs_result: [{ id: 3, type: 4, totalitems: 3, start: 0, items: [
+      { slot: 2, name: 'Ö3' }, { slot: 5, name: 'Ö3' }, { slot: 9, name: 'FM4' },
+    ] }], command: 'audio/cfg/getroomfavs/3/0/10' });
+    const modes = await discoverModes(audioEnv({ version: 'AudioZone', sourceListText: list }), 'Aloxberry.Audio.Source');
+    noDuplicateNames(modes, 'AudioZone');
+    eq(modes.map((m) => m.value).join(','), '2,9', 'first "Ö3" (slot 2) wins; slot values unchanged');
+  });
+
+  await test('Radio Discovery without duplicates is unchanged by the filter', async () => {
+    const modes = await discoverModes(radioEnv(), 'Aloxberry.Radio');
+    eq(modes.map((m) => m.value).join(','), '1,2,5', 'all three outputs kept');
+  });
+
   await test('Radio SetMode → raw ID', async () => {
     const env = radioEnv({ outputs: { 1: 'A', 2: 'B', 3: 'C' } });
     const { router, mock } = newRouter(env.endpoints, env);
