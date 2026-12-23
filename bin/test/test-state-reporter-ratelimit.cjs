@@ -45,11 +45,11 @@ function harness({ controls, devices }) {
   const deviceList = devices;
 
   const reporter = new StateReporter({
-    structure:     { getControl: (uuid) => controls[uuid] || null },
+    structure:     { getControl: (uuid) => controls[uuid] || null, on() {}, off() {} },
     devicesConfig: { list: () => deviceList, on() {}, off() {} },
     stateCache,
     bridgeClient:  { sendReport: (m) => { sent.push(m); return true; } },
-    identity:      { userId: 'test-user', skillSecretBytes: Buffer.alloc(32, 7) },
+    identityRef:   { current: { userId: 'test-user', skillSecretBytes: Buffer.alloc(32, 7) } },
     log:           nullLog,
   });
   reporter.start();
