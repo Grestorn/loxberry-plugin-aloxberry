@@ -373,7 +373,7 @@ async function main() {
     devicesConfig,
     stateCache,
     bridgeClient,
-    identity:      identityRef.current,
+    identityRef,
     log,
   });
   stateReporter.start();
