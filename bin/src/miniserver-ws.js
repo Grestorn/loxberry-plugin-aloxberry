@@ -149,7 +149,12 @@ class MiniserverWsClient extends EventEmitter {
     this.ws.on('error', (err) => this.handleError(err));
 
     this.log.info('socket open — performing key exchange');
-    await this.performKeyExchange();
+    try {
+      await this.performKeyExchange();
+    } catch (err) {
+      err.keyExchangeFailed = true;        // see MiniserverConnection.keyRejected
+      throw err;
+    }
     this.log.info('key exchange complete; AES session established');
 
     // Start the activity watchdog only once the full session is up — before

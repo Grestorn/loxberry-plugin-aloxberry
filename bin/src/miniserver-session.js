@@ -13,7 +13,7 @@
 // Designed so the daemon's index.js does:
 //
 //   const session = new MiniserverSession({
-//     msConfig, publicKey, getCredentials, tokenStore, stateCache,
+//     connection, getCredentials, tokenStore, stateCache,
 //     daemonUuid, log,
 //   });
 //   session.on('subscribed', () => log.info('miniserver session ready'));
@@ -53,6 +53,9 @@ class MiniserverSession extends EventEmitter {
   constructor({
     msConfig, publicKey, getCredentials, tokenStore, stateCache,
     daemonUuid, log,
+    // MiniserverConnection. When given, msConfig and publicKey come from it
+    // and are looked up again before every reconnect.
+    connection = null,
     // Poll mode (miniserver-poller.js) runs one short-lived session per
     // cycle: a dropped/failed connection ends the cycle instead of being
     // retried here — the poller's own schedule is the retry. false
@@ -67,6 +70,7 @@ class MiniserverSession extends EventEmitter {
     super();
     this.msConfig = msConfig;
     this.publicKey = publicKey;
+    this.connection = connection;
     this.getCredentials = getCredentials;
     this.tokenStore = tokenStore;
     this.stateCache = stateCache || null;
@@ -115,9 +119,15 @@ class MiniserverSession extends EventEmitter {
   async _connectOnce(forceFullAuth = false) {
     if (this.stopped) return;
 
-    this.wsClient = this.wsClientFactory();
-
     try {
+      if (this.connection && !forceFullAuth) {
+        const { msConfig, publicKey } = await this.connection.next();
+        if (this.stopped) return;
+        this.msConfig = msConfig;
+        this.publicKey = publicKey;
+      }
+
+      this.wsClient = this.wsClientFactory();
       await this.wsClient.start();    // keyexchange
       const usedToken = await this._authenticate(forceFullAuth);
       this.log.info({ via: usedToken ? 'authwithtoken' : 'getjwt' }, 'authenticated');
@@ -154,6 +164,7 @@ class MiniserverSession extends EventEmitter {
       }
 
       this.log.warn({ err: err.message }, 'connect cycle failed');
+      if (err.keyExchangeFailed) this.connection?.keyRejected();
 
       // 503 means "Miniserver socket table is full". Hitting it harder
       // makes the situation worse. Raise the floor for the next attempt
