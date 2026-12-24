@@ -50,7 +50,7 @@ A single long‑lived Node.js process. `index.js` boot sequence:
 | `directive-router.js` | The heart: maps an Alexa directive (`namespace`/`name`) to Loxone actions and builds the Alexa response envelope. Owns `IMPLEMENTED_CAPABILITIES`. |
 | `structure.js` | Fetches `LoxAPP3.json` (via `lox-getstructure.pl`), caches it to disk, flattens it into a control catalogue, and holds `TYPE_MAP` — the Loxone‑type → Alexa‑category/capability table that drives the picker. |
 | `devices-config.js` | Reads/watches `devices.json` (the user's chosen mapping) with `chokidar`; sanitises it; exposes globals (master switch, vacation gate) + the endpoint list the router consumes. |
-| `miniserver-*.js` | `miniserver-session` (auth choice + reconnect), `-ws` (RFC6455 client), `-crypto` (AES+RSA command encryption), `-token-store` (disk token cache), `-events` (binary event tables), `-probe`, `-config` (reuses LoxBerry's Miniserver config). |
+| `miniserver-*.js` | `miniserver-session` (auth choice + reconnect), `-ws` (RFC6455 client), `-crypto` (AES+RSA command encryption), `-token-store` (disk token cache), `-events` (binary event tables), `-probe`, `-config` (reuses LoxBerry's Miniserver config), `-connection` (address + public key, looked up again before each reconnect). |
 | `state-cache.js`, `state-reporter.js` | Track Loxone state; build/sign Alexa ChangeReports for proactive updates. |
 | `pair-code.js`, `pairings.js` | Generate one‑shot pair codes; track observed pairings for the UI. |
 | `loxone-command.js` | Encodes Loxone command URLs (`jdev/sps/io/…`) per control type. |
