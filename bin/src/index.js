@@ -83,6 +83,7 @@ let stateFlushTimer = null;
 let devicesConfigRef = null;
 let logLevelWatcher = null;
 let bootstrapRetryTimer = null;
+let structureCacheRef = null;
 
 // ----- Main ---------------------------------------------------------------
 
@@ -238,6 +239,7 @@ async function main() {
   // in the background (don't await — first boot would otherwise block on
   // the Miniserver being reachable).
   const structureCache = new StructureCache({ dataDir: config.dataDir, log });
+  structureCacheRef = structureCache;
   await structureCache.loadFromDisk();
   // The live refresh is kicked off further down, AFTER the 'refreshed'
   // listener is wired — otherwise a fast Miniserver could complete the fetch
@@ -335,9 +337,8 @@ async function main() {
   // Now that the listener exists, fetch the live structure. Not awaited —
   // first boot would otherwise block on the Miniserver being reachable; the
   // disk cache loaded above already backs /catalogue in the meantime.
-  structureCache.refresh({ msNo: 1 }).catch((err) => {
-    log.warn({ err: err.message }, 'initial structure refresh failed — will retry next boot');
-  });
+  // Repeats until it worked once (Miniserver still booting after a power cut).
+  structureCache.refreshUntilLoaded({ msNo: 1 });
 
   // --- Bridge client ------------------------------------------------------
   bridgeClient = new BridgeClient({
@@ -429,6 +430,7 @@ async function shutdown(signal) {
 
   if (stateFlushTimer) clearInterval(stateFlushTimer);
   if (bootstrapRetryTimer) { clearTimeout(bootstrapRetryTimer); bootstrapRetryTimer = null; }
+  if (structureCacheRef) structureCacheRef.stop();
   if (logLevelWatcher) logLevelWatcher.stop();
 
   // Stop in reverse boot order — local-http first (no more inbound), then
