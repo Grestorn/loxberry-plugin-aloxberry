@@ -13,6 +13,16 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
+### Added
+- **Loxone saunas (`Sauna`) can be controlled with Alexa**: switch off with
+  drying phase, set or adjust the target temperature, ask for the current
+  temperature. Switching on has to be allowed per device. You can also have
+  Alexa ask for confirmation first, but Alexa ignored this when tested in
+  German. If the sauna block has a door contact (input Dc), Alexa
+  does not switch the sauna on while the door is open. Saunas with an evaporator
+  also offer their programs and the humidity.
+  [Details](doc/user/en/devices.md#sauna)
+
 ### Fixed
 - **Duplicate names no longer hide all your devices, for the remaining device
   types too.** Version 1.4.1 fixed this for lights only. It now also covers

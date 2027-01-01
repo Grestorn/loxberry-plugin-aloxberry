@@ -34,13 +34,15 @@ function header(namespace, name, payloadVersion = PROTO_VERSION, extra = {}) {
   return { namespace, name, payloadVersion, messageId: msgId(), ...extra };
 }
 
-function errorResponse(originalHeader, type, message) {
+// `namespace` selects an interface-specific error family (e.g. Alexa.Safety);
+// `extra` adds the payload fields some types carry (e.g. validRange).
+function errorResponse(originalHeader, type, message, { namespace = 'Alexa', extra = {} } = {}) {
   return {
     event: {
-      header: header('Alexa', 'ErrorResponse', PROTO_VERSION, {
+      header: header(namespace, 'ErrorResponse', PROTO_VERSION, {
         correlationToken: originalHeader?.correlationToken,
       }),
-      payload: { type, message },
+      payload: { type, message, ...extra },
     },
   };
 }
@@ -342,6 +344,62 @@ function thermostatScaleFor(control) {
   const fmt = String(control?.details?.format || '');
   const unit = fmt.replace(/%[-+ #0-9.]*[a-zA-Z]/g, '');
   return /F/i.test(unit) && !/C/i.test(unit) ? 'FAHRENHEIT' : 'CELSIUS';
+}
+
+// ----- Sauna ---------------------------------------------------------------
+// Error for "door is open". Alexa never speaks our message, only its own
+// wording for the type. Alexa.Cooking has a literal DOOR_OPEN, but Amazon
+// lists that interface for en-US only; Alexa.Safety documents no locale limit.
+const SAUNA_DOOR_OPEN_ERROR = Object.freeze({
+  namespace: 'Alexa.Safety', type: 'OBSTACLE_DETECTED',
+});
+// How long after our own command the cached state may still be the old one.
+const SAUNA_SETTLE_MS = 5000;
+
+// `active` stays set while the block dries/airs after use; for Alexa the sauna
+// is only ON while it is actually in use.
+function saunaPowerState(active, drying) {
+  return Number(active) !== 0 && !(Number(drying) !== 0) ? 'ON' : 'OFF';
+}
+// The door contact is the block's own Dc input. Without it, `doorClosed`
+// is meaningless and must not be read.
+function saunaHasDoorSensor(control) {
+  return control?.type === 'Sauna' && !!control.details?.hasDoorSensor;
+}
+
+// Alexa's ContactSensor: DETECTED = open, NOT_DETECTED = closed.
+function saunaDoorDetectionState(doorClosed) {
+  return doorClosed !== 0 ? 'NOT_DETECTED' : 'DETECTED';
+}
+
+// Evaporator saunas. Program ids are Loxone's `mode` numbers (Structure File
+// V17 p.118). 0 ("Off") is not offered: PowerController covers it.
+const MODE_INSTANCE_SAUNA      = 'Aloxberry.Sauna.Mode';
+const RANGE_INSTANCE_SAUNA_HUM = 'Aloxberry.Sauna.Humidity';
+const RANGE_INSTANCE_SAUNA_TEMP = 'Aloxberry.Sauna.Temperature';
+// "Warmer"/"cooler" without an amount: Alexa's own default is one precision
+// step, which is imperceptible at 85 degrees.
+const SAUNA_DEFAULT_STEP = 5;
+const SAUNA_MODES = Object.freeze({
+  1: { 'en-US': 'Finnish manual', 'de-DE': 'Finnisch manuell', 'fr-FR': 'Finlandais manuel',
+       'it-IT': 'Finlandese manuale', 'es-ES': 'Finlandesa manual', 'nl-NL': 'Fins handmatig' },
+  2: { 'en-US': 'Humidity manual', 'de-DE': 'Feuchte manuell', 'fr-FR': 'Humidité manuelle',
+       'it-IT': 'Umidità manuale', 'es-ES': 'Humedad manual', 'nl-NL': 'Vochtigheid handmatig' },
+  3: { 'en-US': 'Finnish automatic', 'de-DE': 'Finnisch automatisch', 'fr-FR': 'Finlandais automatique',
+       'it-IT': 'Finlandese automatica', 'es-ES': 'Finlandesa automática', 'nl-NL': 'Fins automatisch' },
+  4: { 'en-US': 'Herbal sauna', 'de-DE': 'Kräutersauna', 'fr-FR': 'Sauna aux herbes',
+       'it-IT': 'Sauna alle erbe', 'es-ES': 'Sauna de hierbas', 'nl-NL': 'Kruidensauna' },
+  5: { 'en-US': 'Soft steam bath', 'de-DE': 'Sanftes Dampfbad', 'fr-FR': 'Bain de vapeur doux',
+       'it-IT': 'Bagno di vapore', 'es-ES': 'Baño de vapor', 'nl-NL': 'Zacht stoombad' },
+  6: { 'en-US': 'Warm air bath', 'de-DE': 'Warmluftbad', 'fr-FR': "Bain d'air chaud",
+       'it-IT': 'Bagno di aria calda', 'es-ES': 'Baño de aire caliente', 'nl-NL': 'Warmeluchtbad' },
+});
+function saunaHasVaporizer(control) {
+  return control?.type === 'Sauna' && !!control.details?.hasVaporizer;
+}
+// Programs 3..6 bring their own fixed temperature/humidity.
+function saunaIsAutomatic(mode) {
+  return mode != null && mode >= 3 && mode <= 6;
 }
 
 // "Mirror around the range" — generalized inversion. For blind-shaped
@@ -652,7 +710,23 @@ class DirectiveRouter {
     return blocking;
   }
 
+  // Every error we return is logged at the default level: Alexa only speaks a
+  // generic sentence, so without this a user's log cannot show who refused.
   async handle(directive) {
+    const response = await this._dispatch(directive);
+    if (response?.event?.header?.name === 'ErrorResponse') {
+      this.log.info({
+        key: `${directive?.header?.namespace}.${directive?.header?.name}`,
+        endpointId: directive?.endpoint?.endpointId,
+        errorNamespace: response.event.header.namespace,
+        type: response.event.payload?.type,
+        message: response.event.payload?.message,
+      }, 'directive answered with an error');
+    }
+    return response;
+  }
+
+  async _dispatch(directive) {
     const h = directive?.header;
     if (!h || typeof h.namespace !== 'string' || typeof h.name !== 'string') {
       this.log.warn({ directive }, 'malformed directive — no header');
@@ -814,6 +888,7 @@ class DirectiveRouter {
           // truthfully advertise proactivelyReported = true.
           proactivelyReported: true,
         },
+        ...this._saunaConfirmation(endpoint),
       });
     }
 
@@ -884,7 +959,7 @@ class DirectiveRouter {
     // RangeController next to the garage door, and "set the garage door to 100
     // percent" would open it with no voice-code challenge.
     if (endpoint.capabilities?.includes('RangeController')
-        && !this._isGarageEndpoint(endpoint)) {
+        && !this._isGarageEndpoint(endpoint) && !this._isSauna(endpoint)) {
       const control = this.structureCache?.getControl(endpoint.uuid);
       const isSlider = control?.type === 'Slider';
       const isVentilation = control?.type === 'Ventilation';
@@ -1322,15 +1397,14 @@ class DirectiveRouter {
     // Temperature scale is per-endpoint (an installation can mix Celsius
     // and Fahrenheit rooms). We read details.format from the structure;
     // anything containing "F" maps to FAHRENHEIT, otherwise CELSIUS.
-    if (endpoint.capabilities?.includes('ThermostatController')) {
+    if (endpoint.capabilities?.includes('ThermostatController') && !this._isSauna(endpoint)) {
       // Mode list differs by control type:
       //   IRoomControllerV2: AUTO/HEAT/COOL/OFF (OFF derived from operatingMode=-1)
       //   ACControl:         AUTO/HEAT/COOL     (OFF handled via PowerController;
       //                                          Dry/Fan are Loxone-only)
       const ctrl = this.structureCache?.getControl(endpoint.uuid);
-      const supportedModes = ctrl?.type === 'ACControl'
-        ? ['AUTO', 'HEAT', 'COOL']
-        : ['AUTO', 'HEAT', 'COOL', 'OFF'];
+      let supportedModes = ['AUTO', 'HEAT', 'COOL', 'OFF'];
+      if (ctrl?.type === 'ACControl') supportedModes = ['AUTO', 'HEAT', 'COOL'];
       caps.push({
         type: 'AlexaInterface',
         interface: 'Alexa.ThermostatController',
@@ -1859,7 +1933,8 @@ class DirectiveRouter {
         },
       });
     }
-    if (endpoint.capabilities?.includes('ContactSensor')) {
+    caps.push(...this._saunaCapabilities(endpoint));
+    if (this._exposesContactSensor(endpoint)) {
       // Alexa.Semantics stateMappings let voice queries like
       // "is the kitchen door open?" answer with natural phrasing instead
       // of literally repeating "detected"/"not detected".
@@ -1870,6 +1945,8 @@ class DirectiveRouter {
       // documented ContactSensor semantic. The mapping holds *regardless*
       // of whether the user inverts polarity; inversion happens on the
       // wire, not in the semantic layer.
+      // The sauna follows Amazon's definition instead (DETECTED = open).
+      const sauna = this._isSauna(endpoint);
       caps.push({
         type: 'AlexaInterface',
         interface: 'Alexa.ContactSensor',
@@ -1884,12 +1961,12 @@ class DirectiveRouter {
             {
               '@type': 'StatesToValue',
               states: ['Alexa.States.Closed'],
-              value: 'DETECTED',
+              value: sauna ? 'NOT_DETECTED' : 'DETECTED',
             },
             {
               '@type': 'StatesToValue',
               states: ['Alexa.States.Open'],
-              value: 'NOT_DETECTED',
+              value: sauna ? 'DETECTED' : 'NOT_DETECTED',
             },
           ],
         },
@@ -1897,7 +1974,7 @@ class DirectiveRouter {
     }
     // HumiditySensor — `relativeHumidity` 0..100. Value is reported as an
     // OBJECT { value: N }, unlike MotionSensor/ContactSensor (plain string).
-    if (endpoint.capabilities?.includes('HumiditySensor')) {
+    if (this._exposesHumiditySensor(endpoint)) {
       caps.push({
         type: 'AlexaInterface',
         interface: 'Alexa.HumiditySensor',
@@ -1942,6 +2019,11 @@ class DirectiveRouter {
 
     const targetOn = h.name === 'Alexa.PowerController.TurnOn' || h.name === 'TurnOn';
     const powerState = targetOn ? 'ON' : 'OFF';
+
+    if (this._isSauna(endpoint)) {
+      const failure = await this._switchSauna(endpoint, targetOn, h);
+      return failure || powerResponse(h, endpointId, powerState);
+    }
 
     // Two endpoint flavours coexist during the transition from step 8 to step 9:
     //
@@ -2091,6 +2173,10 @@ class DirectiveRouter {
         `Endpoint ${endpointId} has no uuid mapping`);
     }
     const control = this.structureCache?.getControl(endpoint.uuid);
+
+    if (control?.type === 'Sauna') {
+      return this._handleSaunaMode(h, endpoint, control, requestedMode);
+    }
 
     // Build the right Loxone command per (type, instance) pair.
     let command;
@@ -2328,6 +2414,10 @@ class DirectiveRouter {
     if (!endpoint.uuid) {
       return errorResponse(h, 'INVALID_DIRECTIVE',
         `Endpoint ${endpointId} has no uuid mapping`);
+    }
+    // Sauna programs are unordered as well, and `plus`/`minus` do not exist.
+    if (this._isSauna(endpoint)) {
+      return errorResponse(h, 'INVALID_DIRECTIVE', 'Sauna programs cannot be stepped');
     }
     // The garage-door mode is unordered (Discovery says `ordered: false`), so
     // Alexa should never send AdjustMode for it. Reject rather than fall
@@ -2676,6 +2766,11 @@ class DirectiveRouter {
     if (!control) {
       return errorResponse(h, 'INVALID_DIRECTIVE',
         `Endpoint ${endpointId} has no matching Loxone control`);
+    }
+    if (control.type === 'Sauna') {
+      return h.instance === RANGE_INSTANCE_SAUNA_TEMP
+        ? this._handleSaunaTemperature(directive, relative, endpoint, control)
+        : this._handleSaunaHumidity(directive, relative, endpoint, control);
     }
     // Bounds source depends on the control type. Most types read from
     // structure-level config (rangeBoundsFor). ValueSelector reads from
@@ -3126,6 +3221,330 @@ class DirectiveRouter {
     };
   }
 
+  // ----- Sauna -----------------------------------------------------------
+
+  _isSauna(endpoint) {
+    return this.structureCache?.getControl(endpoint?.uuid)?.type === 'Sauna';
+  }
+
+  // Finite numeric value of one of the sauna's states, or null.
+  _saunaValue(endpoint, stateName) {
+    const control = this.structureCache?.getControl(endpoint?.uuid);
+    if (control?.type !== 'Sauna') return null;
+    const uuid = control.states?.[stateName];
+    const entry = uuid ? this.stateCache?.getValue(uuid) : null;
+    return entry && Number.isFinite(entry.value) ? entry.value : null;
+  }
+
+  _resolveSaunaPower(endpoint) {
+    const active = this._saunaValue(endpoint, 'active');
+    if (active == null) return null;
+    return saunaPowerState(active, this._saunaValue(endpoint, 'drying') ?? 0);
+  }
+
+  // true/false, or null when there is no contact or its state has not arrived
+  // yet. The Dc input has a fixed meaning, so sensorPolarityInverted
+  // deliberately does not apply.
+  _saunaDoorClosed(endpoint) {
+    if (!saunaHasDoorSensor(this.structureCache?.getControl(endpoint?.uuid))) return null;
+    const closed = this._saunaValue(endpoint, 'doorClosed');
+    return closed == null ? null : closed !== 0;
+  }
+
+  // A sauna whose door contact was removed in Loxone Config may still have
+  // ContactSensor in devices.json; do not advertise a sensor without data.
+  _exposesContactSensor(endpoint) {
+    if (!endpoint.capabilities?.includes('ContactSensor')) return false;
+    return !this._isSauna(endpoint)
+      || saunaHasDoorSensor(this.structureCache.getControl(endpoint.uuid));
+  }
+
+  // Discovery fragment that makes Alexa ask back before sending TurnOn.
+  // Amazon supports this "for some interfaces and locales" without listing
+  // them, hence opt-in per device.
+  _saunaConfirmation(endpoint) {
+    if (!endpoint.saunaAllowTurnOn || !endpoint.saunaConfirmTurnOn
+        || !this._isSauna(endpoint)) return {};
+    return {
+      verificationsRequired: [{ directive: 'TurnOn', methods: [{ '@type': 'Confirmation' }] }],
+    };
+  }
+
+  // Switch the sauna. Returns null on success, else the error envelope.
+  async _switchSauna(endpoint, targetOn, h) {
+    this._saunaSent ??= new Map();
+    const last = this._saunaSent.get(endpoint.endpointId);
+    const recent = last && Date.now() - last.at < SAUNA_SETTLE_MS ? last.command : null;
+
+    let command;
+    if (targetOn) {
+      const refusal = this._saunaTurnOnRefusal(endpoint, h);
+      if (refusal) return refusal;
+      command = 'on';
+    } else {
+      // Loxone's `off` skips the drying phase; `pulse` is what enters it. But
+      // `pulse` steps off -> on -> drying -> airing -> off, so it is only safe
+      // while the sauna is known to be in use. In every other case:
+      //   - drying/airing already: nothing to do, the block ends by itself
+      //   - off, unknown, or we switched it on a moment ago and the cache may
+      //     lag: `off`, which can never start the heater
+      const active = this._saunaValue(endpoint, 'active');
+      if (recent === 'pulse') return null;
+      if (this._resolveSaunaPower(endpoint) === 'ON') {
+        command = 'pulse';
+      } else if (active != null && active !== 0 && recent !== 'on') {
+        return null;
+      } else {
+        command = 'off';
+      }
+    }
+    this.log.info({ endpointId: endpoint.endpointId, targetOn, command }, 'sauna: switching');
+    const res = await this._sendUuidCommand(endpoint, command, h);
+    if (!res.ok) return res.errorResponse;
+    this._saunaSent.set(endpoint.endpointId, { command, at: Date.now() });
+    return null;
+  }
+
+  // Why the sauna must not be switched on right now, or null. An unknown door
+  // state refuses too; a sauna without a contact is not checked at all.
+  _saunaTurnOnRefusal(endpoint, h) {
+    if (!endpoint.saunaAllowTurnOn) {
+      this.log.info({ endpointId: endpoint.endpointId },
+        'sauna: switching on via Alexa is not enabled for this device');
+      return errorResponse(h, 'CLOUD_CONTROL_DISABLED',
+        'Switching the sauna on is not enabled in the plugin settings');
+    }
+    if (!saunaHasDoorSensor(this.structureCache.getControl(endpoint.uuid))) return null;
+    const doorClosed = this._saunaDoorClosed(endpoint);
+    if (doorClosed === true) return null;
+    this.log.info({ endpointId: endpoint.endpointId, doorClosed }, 'sauna: refusing to switch on');
+    if (doorClosed == null) {
+      return errorResponse(h, 'ENDPOINT_UNREACHABLE', 'Sauna door state is not known yet');
+    }
+    return errorResponse(h, SAUNA_DOOR_OPEN_ERROR.type, 'The sauna door is open',
+      { namespace: SAUNA_DOOR_OPEN_ERROR.namespace });
+  }
+
+  _exposesHumiditySensor(endpoint) {
+    if (!endpoint.capabilities?.includes('HumiditySensor')) return false;
+    return !this._isSauna(endpoint)
+      || saunaHasVaporizer(this.structureCache.getControl(endpoint.uuid));
+  }
+
+  // Discovery entries for target temperature and, with an evaporator, program
+  // and target humidity.
+  _saunaCapabilities(endpoint) {
+    const control = this.structureCache?.getControl(endpoint.uuid);
+    if (control?.type !== 'Sauna') return [];
+    const out = [];
+    const base = (iface, instance, property) => ({
+      type: 'AlexaInterface', interface: iface, instance, version: PROTO_VERSION,
+      properties: {
+        supported: [{ name: property }], retrievable: true, proactivelyReported: true,
+      },
+    });
+    if (endpoint.capabilities?.includes('RangeController')) {
+      out.push({
+        ...base('Alexa.RangeController', RANGE_INSTANCE_SAUNA_TEMP, 'rangeValue'),
+        capabilityResources: { friendlyNames: [
+          { '@type': 'asset', value: { assetId: 'Alexa.Setting.Temperature' } },
+          ...localizedTexts({
+            'en-US': 'Target temperature',
+            'de-DE': 'Zieltemperatur',
+            'fr-FR': 'Température cible',
+            'it-IT': 'Temperatura desiderata',
+            'es-ES': 'Temperatura deseada',
+            'nl-NL': 'Gewenste temperatuur',
+          }),
+        ] },
+        configuration: {
+          supportedRange: {
+            minimumValue: endpoint.saunaMinTemp ?? 40,
+            maximumValue: endpoint.saunaMaxTemp ?? 100,
+            precision: 1,
+          },
+          unitOfMeasure: thermostatScaleFor(control) === 'FAHRENHEIT'
+            ? 'Alexa.Unit.Temperature.Fahrenheit' : 'Alexa.Unit.Temperature.Celsius',
+        },
+      });
+    }
+    if (!saunaHasVaporizer(control)) return out;
+    if (endpoint.capabilities?.includes('ModeController')) {
+      out.push({
+        ...base('Alexa.ModeController', MODE_INSTANCE_SAUNA, 'mode'),
+        capabilityResources: { friendlyNames: localizedTexts({
+          'en-US': ['Program', 'Mode'],
+          'de-DE': ['Programm', 'Modus'],
+          'fr-FR': ['Programme', 'Mode'],
+          'it-IT': ['Programma', 'Modalità'],
+          'es-ES': ['Programa', 'Modo'],
+          'nl-NL': ['Programma', 'Modus'],
+        }) },
+        configuration: {
+          ordered: false,
+          supportedModes: Object.entries(SAUNA_MODES).map(([id, names]) => ({
+            value: id,
+            modeResources: { friendlyNames: localizedTexts(names) },
+          })),
+        },
+      });
+    }
+    if (endpoint.capabilities?.includes('RangeController')) {
+      out.push({
+        ...base('Alexa.RangeController', RANGE_INSTANCE_SAUNA_HUM, 'rangeValue'),
+        capabilityResources: { friendlyNames: localizedTexts({
+          'en-US': 'Target humidity',
+          'de-DE': ['Zielfeuchte', 'Luftfeuchtigkeit'],
+          'fr-FR': 'Humidité cible',
+          'it-IT': 'Umidità desiderata',
+          'es-ES': 'Humedad deseada',
+          'nl-NL': 'Gewenste vochtigheid',
+        }) },
+        configuration: {
+          supportedRange: { minimumValue: 0, maximumValue: 100, precision: 1 },
+          unitOfMeasure: 'Alexa.Unit.Percent',
+        },
+      });
+    }
+    return out;
+  }
+
+  // ReportState counterpart of _saunaCapabilities.
+  _saunaProperties(endpoint) {
+    const control = this.structureCache?.getControl(endpoint.uuid);
+    if (control?.type !== 'Sauna') return [];
+    const out = [];
+    const add = (namespace, instance, name, value) => out.push({
+      namespace, instance, name, value,
+      timeOfSample: nowIso(), uncertaintyInMilliseconds: 0,
+    });
+    const target = this._saunaValue(endpoint, 'tempTarget');
+    if (endpoint.capabilities?.includes('RangeController') && target != null) {
+      add('Alexa.RangeController', RANGE_INSTANCE_SAUNA_TEMP, 'rangeValue', Math.round(target));
+    }
+    if (!saunaHasVaporizer(control)) return out;
+    const mode = this._saunaValue(endpoint, 'mode');
+    if (endpoint.capabilities?.includes('ModeController') && SAUNA_MODES[mode]) {
+      add('Alexa.ModeController', MODE_INSTANCE_SAUNA, 'mode', String(mode));
+    }
+    const humidity = this._saunaValue(endpoint, 'humidityTarget');
+    if (endpoint.capabilities?.includes('RangeController') && humidity != null) {
+      add('Alexa.RangeController', RANGE_INSTANCE_SAUNA_HUM, 'rangeValue',
+        clamp(Math.round(humidity), 0, 100));
+    }
+    return out;
+  }
+
+  // Select a program. Loxone lists "0 = Off" among the modes, so picking
+  // another one may start the heater. Unless the sauna is already in use this
+  // therefore passes the same checks as switching on. Alexa cannot confirm
+  // ModeController directives, so with confirmation enabled the program can
+  // only be changed while the sauna is on.
+  async _handleSaunaMode(h, endpoint, control, mode) {
+    if (!saunaHasVaporizer(control) || h.instance !== MODE_INSTANCE_SAUNA
+        || !Object.hasOwn(SAUNA_MODES, mode)) {
+      return errorResponse(h, 'INVALID_VALUE', `Unsupported sauna program: ${mode}`);
+    }
+    if (this._resolveSaunaPower(endpoint) !== 'ON') {
+      const refusal = this._saunaTurnOnRefusal(endpoint, h);
+      if (refusal) return refusal;
+      if (endpoint.saunaConfirmTurnOn) {
+        return errorResponse(h, 'NOT_IN_OPERATION',
+          'Switch the sauna on first; a program change cannot be confirmed by voice');
+      }
+    }
+    const res = await this._sendUuidCommand(endpoint, `mode/${mode}`, h);
+    if (!res.ok) return res.errorResponse;
+    return this._audioResponse(h, endpoint.endpointId, {
+      namespace: 'Alexa.ModeController', instance: MODE_INSTANCE_SAUNA, name: 'mode', value: mode,
+    });
+  }
+
+  async _handleSaunaHumidity(directive, relative, endpoint, control) {
+    const h = directive.header;
+    if (!saunaHasVaporizer(control) || h.instance !== RANGE_INSTANCE_SAUNA_HUM) {
+      return errorResponse(h, 'INVALID_DIRECTIVE', 'This sauna has no humidity control');
+    }
+    const p = directive.payload || {};
+    const requested = Number((relative ? p.rangeValueDelta : p.rangeValue) ?? NaN);
+    if (!Number.isFinite(requested)) {
+      return errorResponse(h, 'INVALID_DIRECTIVE', 'invalid humidity payload');
+    }
+    const fixed = this._saunaFixedProgramError(endpoint, control, h);
+    if (fixed) return fixed;
+    let target = requested;
+    if (relative) {
+      const current = this._saunaValue(endpoint, 'humidityTarget');
+      if (current == null) {
+        return errorResponse(h, 'INVALID_VALUE',
+          'Cannot adjust humidity — no current target cached yet');
+      }
+      target = current + requested;
+    }
+    target = clamp(Math.round(target), 0, 100);
+    const res = await this._sendUuidCommand(endpoint, `humidity/${target}`, h);
+    if (!res.ok) return res.errorResponse;
+    return this._audioResponse(h, endpoint.endpointId, {
+      namespace: 'Alexa.RangeController', instance: RANGE_INSTANCE_SAUNA_HUM,
+      name: 'rangeValue', value: target,
+    });
+  }
+
+  // The automatic programs own their setpoints; `temp/N` is documented for
+  // manual mode only. Say so instead of reporting a change that did not happen.
+  _saunaFixedProgramError(endpoint, control, h) {
+    if (!saunaHasVaporizer(control)
+        || !saunaIsAutomatic(this._saunaValue(endpoint, 'mode'))) return null;
+    return errorResponse(h, 'NOT_SUPPORTED_IN_CURRENT_MODE',
+      'The active sauna program has fixed setpoints',
+      { extra: { currentDeviceMode: 'OTHER' } });
+  }
+
+  // Setpoint only (`temp/N`), never `ontemp/N`: changing the temperature must
+  // not start the heater. An absolute request outside the range is rejected
+  // rather than clamped, so "22 degrees" is not silently turned into 40.
+  async _handleSaunaTemperature(directive, relative, endpoint, control) {
+    const h = directive.header;
+    const scale = thermostatScaleFor(control);
+    const min = endpoint.saunaMinTemp ?? 40;
+    const max = endpoint.saunaMaxTemp ?? 100;
+    const p = directive.payload || {};
+    let requested = Number((relative ? p.rangeValueDelta : p.rangeValue) ?? NaN);
+    this.log.info({ endpointId: endpoint.endpointId, relative, requested,
+      isDefault: p.rangeValueDeltaDefault === true, min, max }, 'sauna: temperature requested');
+    if (relative && p.rangeValueDeltaDefault === true) {
+      requested = Math.sign(requested) * SAUNA_DEFAULT_STEP;
+    }
+    if (!Number.isFinite(requested)) {
+      return errorResponse(h, 'INVALID_DIRECTIVE', 'invalid temperature payload');
+    }
+    const fixed = this._saunaFixedProgramError(endpoint, control, h);
+    if (fixed) return fixed;
+    let target = requested;
+    if (relative) {
+      const current = this._saunaValue(endpoint, 'tempTarget');
+      if (current == null) {
+        return errorResponse(h, 'INVALID_VALUE',
+          'Cannot adjust target — no current setpoint cached yet');
+      }
+      target = clamp(current + requested, min, max);
+    } else if (target < min || target > max) {
+      return errorResponse(h, 'TEMPERATURE_VALUE_OUT_OF_RANGE',
+        `Sauna setpoint must be between ${min} and ${max}`,
+        { extra: { validRange: {
+          minimumValue: { value: min, scale },
+          maximumValue: { value: max, scale },
+        } } });
+    }
+    target = Math.round(target);
+    const res = await this._sendUuidCommand(endpoint, `temp/${target}`, h);
+    if (!res.ok) return res.errorResponse;
+    return this._audioResponse(h, endpoint.endpointId, {
+      namespace: 'Alexa.RangeController', instance: RANGE_INSTANCE_SAUNA_TEMP,
+      name: 'rangeValue', value: target,
+    });
+  }
+
   // SetThermostatMode. Routes the Alexa mode (AUTO/HEAT/COOL/OFF) to
   // Loxone's setOperatingMode with the corresponding numeric ID. We always
   // use the Auto variants (0/1/2) rather than Manual (3/4/5) — keeps the
@@ -3147,6 +3566,9 @@ class DirectiveRouter {
     }
     const requested = directive.payload?.thermostatMode?.value;
     const control = this.structureCache?.getControl(endpoint.uuid);
+    if (control?.type === 'Sauna') {
+      return errorResponse(h, 'INVALID_DIRECTIVE', 'A sauna is not a thermostat');
+    }
     const isAC = control?.type === 'ACControl';
     // Two dispatch shapes by control type. AC uses setMode/<1..3> for the
     // three supported modes (and rejects OFF — that's PowerController's
@@ -4339,6 +4761,12 @@ class DirectiveRouter {
             powerValue  = acPower;
             uncertainty = 0;
           }
+        } else if (ctrl?.type === 'Sauna') {
+          const saunaPower = this._resolveSaunaPower(endpoint);
+          if (saunaPower != null) {
+            powerValue  = saunaPower;
+            uncertainty = 0;
+          }
         } else if (ctrl?.type === 'Ventilation') {
           // Ventilation has no explicit on/off — derive from
           // (activeTimerProfile, speed). OFF iff manual timer running at
@@ -4543,7 +4971,7 @@ class DirectiveRouter {
       });
     }
     if (endpoint.capabilities?.includes('RangeController')
-        && !this._isGarageEndpoint(endpoint)) {
+        && !this._isGarageEndpoint(endpoint) && !this._isSauna(endpoint)) {
       const rangeValue = this._resolveRangeValue(endpoint);
       // No cached value yet → omit the property rather than fabricate
       // one. Alexa preserves the last-known value; better stale-but-real
@@ -4560,7 +4988,7 @@ class DirectiveRouter {
         });
       }
     }
-    if (endpoint.capabilities?.includes('ThermostatController')) {
+    if (endpoint.capabilities?.includes('ThermostatController') && !this._isSauna(endpoint)) {
       const control = this.structureCache?.getControl(endpoint.uuid);
       const scale = thermostatScaleFor(control);
       // Per-control-type resolvers — IRC and AC store the setpoint and
@@ -4607,6 +5035,8 @@ class DirectiveRouter {
         temp = this._resolveACTemperature(endpoint);
       } else if (control?.type === 'Ventilation') {
         temp = this._resolveVentTemperature(endpoint);
+      } else if (control?.type === 'Sauna') {
+        temp = this._saunaValue(endpoint, 'tempActual');
       } else {
         temp = this._resolveTempActual(endpoint);
       }
@@ -4620,8 +5050,9 @@ class DirectiveRouter {
         });
       }
     }
-    if (endpoint.capabilities?.includes('HumiditySensor')) {
-      // Three sources of truth:
+    if (this._exposesHumiditySensor(endpoint)) {
+      // Four sources of truth:
+      //   Sauna             → humidityActual state (evaporator only)
       //   InfoOnlyAnalog    → value state (user picked the Humidity role)
       //   Ventilation       → humidityIndoor state
       //   IRoomControllerV2 → humidityActual state (wired humidity input)
@@ -4634,6 +5065,8 @@ class DirectiveRouter {
         v = this._resolveVentHumidity(endpoint);
       } else if (control?.type === 'IRoomControllerV2') {
         v = this._resolveRoomHumidity(endpoint);
+      } else if (control?.type === 'Sauna') {
+        v = this._saunaValue(endpoint, 'humidityActual');
       } else {
         v = this._resolveInfoOnlyAnalogValue(endpoint);
       }
@@ -4647,6 +5080,7 @@ class DirectiveRouter {
         });
       }
     }
+    properties.push(...this._saunaProperties(endpoint));
     if (endpoint.capabilities?.includes('MotionSensor')) {
       // PresenceDetector.active OR InfoOnlyDigital.active (Motion role).
       const control = this.structureCache?.getControl(endpoint.uuid);
@@ -4663,12 +5097,17 @@ class DirectiveRouter {
         });
       }
     }
-    if (endpoint.capabilities?.includes('ContactSensor')) {
-      // WindowMonitor.windowStates (aggregated) OR InfoOnlyDigital.active.
+    if (this._exposesContactSensor(endpoint)) {
+      // WindowMonitor.windowStates (aggregated), InfoOnlyDigital.active or
+      // the Sauna block's own door contact.
       const control = this.structureCache?.getControl(endpoint.uuid);
-      const state = control?.type === 'InfoOnlyDigital'
-        ? this._resolveInfoOnlyDigitalState(endpoint)
-        : this._resolveWindowMonitorState(endpoint);
+      let state;
+      if (control?.type === 'InfoOnlyDigital') state = this._resolveInfoOnlyDigitalState(endpoint);
+      else if (control?.type === 'Sauna') {
+        const closed = this._saunaDoorClosed(endpoint);
+        state = closed == null ? null : saunaDoorDetectionState(Number(closed));
+      }
+      else state = this._resolveWindowMonitorState(endpoint);
       if (state != null) {
         properties.push({
           namespace: 'Alexa.ContactSensor',
@@ -4900,7 +5339,8 @@ function summarizeDiscovery(endpoints) {
           modes[id] = supported.map((m) =>
             `${m.value}=${m.modeResources?.friendlyNames?.[0]?.value?.text ?? '?'}`);
         }
-        return id;
+        const confirmed = c.verificationsRequired?.map((v) => v.directive);
+        return confirmed?.length ? `${id} [confirm: ${confirmed.join(', ')}]` : id;
       });
     const line = {
       endpointId: e.endpointId,
@@ -5061,6 +5501,15 @@ module.exports = {
   // Sensor polarity inversion — state-reporter applies it to every
   // ChangeReport so the live path matches the ReportState resolvers.
   polarize,
+  // Sauna: shared so ChangeReports agree with ReportState.
+  saunaPowerState,
+  saunaHasDoorSensor,
+  saunaDoorDetectionState,
+  saunaHasVaporizer,
+  SAUNA_MODES,
+  MODE_INSTANCE_SAUNA,
+  RANGE_INSTANCE_SAUNA_HUM,
+  RANGE_INSTANCE_SAUNA_TEMP,
   // Audio helpers — state-reporter dispatches on these for the AudioZone
   // state mappings (volume/playState/shuffle/repeat/source/power).
   AUDIO_TYPES,
