@@ -13,7 +13,7 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
-## [1.5.1] — 2027-01-01
+## [1.6.0] — 2027-01-01
 
 ### Added
 - **Loxone saunas (`Sauna`) can be controlled with Alexa**: switch off with
