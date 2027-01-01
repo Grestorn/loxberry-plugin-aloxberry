@@ -13,6 +13,13 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
+### Fixed
+- **No more outdated temperature and humidity values in Alexa.** If a sensor
+  jumped briefly and then returned to its previous value, the plugin could still
+  send the outlier up to 30 seconds later. Alexa showed it until the next
+  change.
+  ([#17](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/17))
+
 ## [1.6.0] — 2027-01-01
 
 ### Added
