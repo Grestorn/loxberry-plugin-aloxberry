@@ -460,8 +460,10 @@ class StateReporter {
       const sig  = this._valueSignature(p);
       const last = this._lastSent.get(key);
 
-      // 1. Duplicate: Alexa already holds exactly this value.
+      // 1. Duplicate: Alexa already holds exactly this value. A different
+      //    reading still held from this window is outdated now, drop it.
       if (last && last.sig === sig) {
+        this._cancelPending(key);
         this._cacheStats.duplicate++;
         continue;
       }

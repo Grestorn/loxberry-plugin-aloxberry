@@ -152,6 +152,23 @@ await test('newest value wins while deferred; window is not extended', async () 
   h.reporter.stop();
 });
 
+await test('a held reading is dropped when the sensor returns to the reported value', async () => {
+  const h = tempSetup();
+  push(h.stateCache, 'S-temp', 20.0);
+  push(h.stateCache, 'S-temp', 21.0);
+  push(h.stateCache, 'S-temp', 25.0);   // deferred
+  push(h.stateCache, 'S-temp', 21.0);   // back to what Alexa already shows
+  await sleep(INTERVAL_MS * 2);
+  eq(h.sent.length, 1, 'the outdated 25.0 is not sent after the window closed');
+
+  // The next real change is reported as usual.
+  push(h.stateCache, 'S-temp', 22.0);
+  eq(h.sent.length, 2, 'next change reported');
+  const temp = h.changed().at(-1).find((p) => p.namespace === 'Alexa.TemperatureSensor');
+  eq(temp.value.value, 22.0, 'with its own value');
+  h.reporter.stop();
+});
+
 await test('SAFETY: discrete properties are never deferred', async () => {
   const h = harness({
     controls: { 'dev-sw': SWITCH_CONTROL },
