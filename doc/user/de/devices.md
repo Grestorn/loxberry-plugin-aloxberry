@@ -184,8 +184,11 @@ Diese erscheinen nur bei den Typen, für die sie gelten:
 ## Sauna
 
 - **Einschalten** ist ab Werk gesperrt. Erlaube es mit **Einschalten per Alexa
-  erlauben**. Mit **Einschalten bestätigen lassen** fragt Alexa vorher nach;
-  Amazon unterstützt das nur in einigen Sprachen, probiere es also aus.
+  erlauben**. Mit **Einschalten bestätigen lassen** soll Alexa vorher
+  nachfragen. **Verlass dich nicht darauf:** Amazon unterstützt das nur in
+  einigen Sprachen, und im Test auf Deutsch hat Alexa ohne Nachfrage
+  eingeschaltet. Starte nach einer Änderung die Gerätesuche neu und probiere es
+  aus.
 - **Ausschalten** startet die Trocknung, wie der Taster in Loxone. Während
   Trocknung und Lüftung zeigt Alexa die Sauna bereits als „aus".
 - **Temperatur**: Ein neuer Zielwert schaltet die Sauna nie ein. Werte

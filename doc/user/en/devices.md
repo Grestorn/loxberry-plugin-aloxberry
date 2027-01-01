@@ -181,8 +181,10 @@ These appear only for the types they apply to:
 ## Sauna
 
 - **Switching on** is blocked by default. Allow it with **Allow switching on via
-  Alexa**. With **Ask for confirmation before switching on**, Alexa asks back
-  first; Amazon supports this in some languages only, so try it out.
+  Alexa**. With **Ask for confirmation before switching on**, Alexa is told
+  to ask back first. **Do not rely on it:** Amazon supports this in some
+  languages only, and when tested in German, Alexa switched on without asking.
+  Run a device search after changing the setting, then try it out.
 - **Switching off** starts the drying phase, like the push button in Loxone.
   Alexa already shows the sauna as "off" while it dries and airs.
 - **Temperature**: a new target never switches the sauna on. Values outside
