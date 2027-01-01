@@ -13,6 +13,14 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
+### Fixed
+- **The device list is loaded again if the Miniserver was not ready yet.** After
+  a power cut the LoxBerry is often up before the Miniserver. Until now the
+  plugin tried only once and then kept the old device list, or none, until the
+  next restart or a manual refresh. It now repeats the attempt until it works.
+  If the Miniserver rejects the login, it does not repeat it. A truncated answer
+  no longer overwrites the saved list.
+
 ## [1.6.1] — 2027-01-01
 
 ### Fixed

@@ -22,6 +22,14 @@ const execFileP = promisify(execFile);
 
 const PERL_HELPER = path.join(__dirname, '..', 'lox-getstructure.pl');
 
+// Waiting times (ms) between attempts of refreshUntilLoaded(). The last entry
+// repeats. Same steps as the Miniserver bootstrap retry in index.js.
+const RETRY_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000, 120_000, 300_000];
+
+// The Miniserver rejected the login (401) or has already blocked us (403).
+// Repeating that automatically could lock the whole LoxBerry out.
+const LOGIN_REJECTED = /HTTP 40[13]\b/;
+
 // Loxone control types we know how to expose to Alexa. The picker hides
 // everything else by default ("Hide Alexa-incompatible types" filter), but
 // users can still see them by toggling that filter off.
@@ -560,14 +568,62 @@ const V1_IMPLEMENTED_TYPES = new Set([
 //                 being advertised at Discovery without waiting for a
 //                 devices.json save or a daemon restart).
 class StructureCache extends EventEmitter {
-  constructor({ dataDir, log }) {
+  constructor({
+    dataDir, log,
+    scriptPath = PERL_HELPER,                // test hook
+    executable = 'perl',                     // test hook
+    retryBackoffMs = RETRY_BACKOFF_MS,       // test hook
+  }) {
     super();
+    this.scriptPath = scriptPath;
+    this.executable = executable;
+    this.retryBackoffMs = retryBackoffMs;
+    this.retryTimer = null;
+    this.stopped = false;
     this.cachePath = path.join(dataDir, 'loxapp3.json');
     this.tmpPath = `${this.cachePath}.tmp`;
     this.log = log.child({ component: 'structure' });
     this.parsed = null;        // parsed catalogue (see _parse)
     this.lastFetchedAt = null; // ISO string
     this.stale = false;        // true when serving from disk after a fetch failure
+  }
+
+  // Boot-time refresh: repeat until the structure has been fetched once. After
+  // a power cut the LoxBerry is often up before the Miniserver; with a single
+  // attempt the daemon would keep the old structure (or none at all) until
+  // the next restart. Never throws.
+  async refreshUntilLoaded({ msNo = 1, attempt = 1 } = {}) {
+    let error;
+    try {
+      const result = await this.refresh({ msNo });
+      if (result.ok) return;
+      error = result.error;
+    } catch (err) {
+      error = err.message;
+    }
+    if (this.stopped) return;
+    if (LOGIN_REJECTED.test(error)) {
+      this.log.warn({ err: error }, 'structure refresh: Miniserver rejected the login — not retrying');
+      return;
+    }
+    const delayMs = this.retryBackoffMs[Math.min(attempt, this.retryBackoffMs.length) - 1];
+    this.log.warn({ err: error, attempt, retryInMs: delayMs }, 'structure refresh failed — will retry');
+    this._cancelRetry();
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.refreshUntilLoaded({ msNo, attempt: attempt + 1 });
+    }, delayMs);
+    this.retryTimer.unref();
+  }
+
+  _cancelRetry() {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  stop() {
+    this.stopped = true;
+    this._cancelRetry();
   }
 
   // Try to refresh from the Miniserver. On failure, fall back to whatever's
@@ -577,8 +633,8 @@ class StructureCache extends EventEmitter {
     let stdout;
     try {
       const result = await execFileP(
-        'perl',
-        [PERL_HELPER, String(msNo)],
+        this.executable,
+        [this.scriptPath, String(msNo)],
         { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 },
       );
       stdout = result.stdout;
@@ -595,15 +651,8 @@ class StructureCache extends EventEmitter {
       throw err;
     }
 
-    // Successful fetch: persist raw to disk, then parse.
-    try {
-      await fsp.writeFile(this.tmpPath, stdout, { encoding: 'utf8', mode: 0o600 });
-      await fsp.rename(this.tmpPath, this.cachePath);
-    } catch (err) {
-      // Cache write failure is non-fatal — we still have the data in memory.
-      this.log.warn({ err: err.message }, 'failed to persist loxapp3.json cache');
-    }
-
+    // Parse first: a truncated response must not replace the good copy on
+    // disk, which is all we have if the Miniserver is offline at next boot.
     let raw;
     try {
       raw = JSON.parse(stdout);
@@ -612,9 +661,18 @@ class StructureCache extends EventEmitter {
       throw err;
     }
 
+    try {
+      await fsp.writeFile(this.tmpPath, stdout, { encoding: 'utf8', mode: 0o600 });
+      await fsp.rename(this.tmpPath, this.cachePath);
+    } catch (err) {
+      // Cache write failure is non-fatal — we still have the data in memory.
+      this.log.warn({ err: err.message }, 'failed to persist loxapp3.json cache');
+    }
+
     this.parsed = this._parse(raw);
     this.lastFetchedAt = new Date().toISOString();
     this.stale = false;
+    this._cancelRetry();       // e.g. the user pressed refresh in the meantime
     this.log.info(
       { controls: this.parsed.controls.length, rooms: this.parsed.rooms.length, cats: this.parsed.cats.length },
       'LoxAPP3 fetched and parsed',
