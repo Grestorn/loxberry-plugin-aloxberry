@@ -13,6 +13,8 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
+## [1.6.1] — 2027-01-01
+
 ### Fixed
 - **No more outdated temperature and humidity values in Alexa.** If a sensor
   jumped briefly and then returned to its previous value, the plugin could still
