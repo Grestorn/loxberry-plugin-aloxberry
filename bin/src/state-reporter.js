@@ -37,6 +37,8 @@ const {
   rangeBoundsFor, mirrorInRange,
   thermostatScaleFor, alexaModeFromLoxone,
   polarize,
+  saunaPowerState, saunaHasDoorSensor, saunaHasVaporizer,
+  SAUNA_MODES, MODE_INSTANCE_SAUNA, RANGE_INSTANCE_SAUNA_HUM, RANGE_INSTANCE_SAUNA_TEMP,
   MODE_INSTANCE_LIGHT_SCENE, OFF_SCENE_ID,
   MODE_INSTANCE_AC_FAN, alexaModeFromAC,
   RANGE_INSTANCE_VENT_SPEED, MODE_INSTANCE_VENT_MODE,
@@ -862,6 +864,49 @@ class StateReporter {
         timeOfSample: new Date().toISOString(),
         uncertaintyInMilliseconds: 0,
       }];
+    }
+    // Sauna. powerState depends on two states (active, drying); whichever one
+    // changed, read the other from the cache. The capability filter further
+    // down drops properties the device does not expose.
+    if (kind === 'value' && type === 'Sauna') {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return [];
+      const prop = (namespace, name, propValue, instance) => [{
+        namespace, name, value: propValue, ...(instance && { instance }),
+        timeOfSample: new Date().toISOString(),
+        uncertaintyInMilliseconds: 0,
+      }];
+      const cached = (name) => this.stateCache.getValue(control?.states?.[name])?.value;
+      switch (stateName) {
+        case 'active':
+          return prop('Alexa.PowerController', 'powerState', saunaPowerState(n, cached('drying') ?? 0));
+        case 'drying': {
+          const active = cached('active');
+          return active == null ? []
+            : prop('Alexa.PowerController', 'powerState', saunaPowerState(active, n));
+        }
+        case 'tempActual':
+          return prop('Alexa.TemperatureSensor', 'temperature',
+            { value: n, scale: thermostatScaleFor(control) });
+        case 'tempTarget':
+          return prop('Alexa.RangeController', 'rangeValue', Math.round(n), RANGE_INSTANCE_SAUNA_TEMP);
+        case 'doorClosed':
+          return saunaHasDoorSensor(control)
+            ? prop('Alexa.ContactSensor', 'detectionState', n !== 0 ? 'DETECTED' : 'NOT_DETECTED')
+            : [];
+        case 'mode':
+          return saunaHasVaporizer(control) && SAUNA_MODES[n]
+            ? prop('Alexa.ModeController', 'mode', String(n), MODE_INSTANCE_SAUNA) : [];
+        case 'humidityTarget':
+          return saunaHasVaporizer(control)
+            ? prop('Alexa.RangeController', 'rangeValue',
+              Math.max(0, Math.min(100, Math.round(n))), RANGE_INSTANCE_SAUNA_HUM) : [];
+        case 'humidityActual':
+          return saunaHasVaporizer(control)
+            ? prop('Alexa.HumiditySensor', 'relativeHumidity', Math.round(n)) : [];
+        default:
+          return [];
+      }
     }
     // Ventilation mappings. PowerController is derived from the (timer-
     // profile, speed) tuple — we look up the OTHER state from the cache

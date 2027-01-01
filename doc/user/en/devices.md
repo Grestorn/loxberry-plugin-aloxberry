@@ -47,6 +47,7 @@ device in the *Devices* tab.
 | **Sequencer** (sequential controller) — `Sequential` | Scene | Mode (programs) | Start a named program; appears as a Scene. |
 | **Intelligent Room Controller** — `IRoomControllerV2` | Thermostat | Thermostat + Temperature sensor (+ optional Humidity) | "set *name* to 21 degrees", "what's the temperature of *name*?" |
 | **AC Unit Controller** (air conditioning) — `ACControl` | Air conditioner | Power, Thermostat, Temperature sensor, Mode (fan) | Set temperature, heat/cool/auto, fan speed. |
+| **Sauna Controller** — `Sauna` | Other | Power, Range (target temperature), Temperature sensor (+ optional door contact) | "turn off *name*", "set the temperature of *name* to 85", "increase the temperature of *name* by 5". Switching on must be allowed first — see [Sauna](#sauna). |
 | **Room Ventilation Controller** — `Ventilation` | Fan | Power, Range (speed), Mode (+ optional Temp/Humidity) | On/off, speed, mode (timed override). |
 | **Music Server Zone** (Loxone MusicServer, EOL) — `AudioZone` | Streaming device | Power, Speaker, Playback, Playback state, Toggle, Mode (source) | Volume, mute, play/pause, pick a zone favorite by name. |
 | **Audio Player** (Loxone Audioserver) — `AudioZoneV2` | Streaming device | Power, Speaker, Playback, Playback state, Toggle | Volume, mute, play/pause. **No favorite selection** — see note below. |
@@ -174,6 +175,34 @@ These appear only for the types they apply to:
 | **Invert logic** | Sensors | Swap detected/clear (open/closed) if your contact wiring is reversed. |
 | **Duration (h)** | Ventilation | How long an Alexa speed/mode change applies before the Loxone automatic logic resumes (1–168 h). |
 | **Active / Inactive labels** | Binary sensors with Mode | Custom words Alexa shows instead of "Detected/Open" — e.g. "Occupied/Vacant", "Wet/Dry". |
+
+---
+
+## Sauna
+
+- **Switching on** is blocked by default. Allow it with **Allow switching on via
+  Alexa**. With **Ask for confirmation before switching on**, Alexa asks back
+  first; Amazon supports this in some languages only, so try it out.
+- **Switching off** starts the drying phase, like the push button in Loxone.
+  Alexa already shows the sauna as "off" while it dries and airs.
+- **Temperature**: a new target never switches the sauna on. Values outside
+  **Min./Max.** are rejected. The sauna is deliberately not an Alexa
+  thermostat, because Alexa limits thermostats to about 32 °C.
+- **Door contact**: the plugin uses the **Dc** input of the sauna block; there
+  is nothing to wire up in the plugin. If it is connected, Alexa does not switch
+  the sauna on while the door is open. Without a contact there is no check.
+  Alexa words the reason itself and may not say "door open".
+- **Sauna with evaporator**: you can also tick **Mode** (programs such as herbal
+  sauna or soft steam bath) and **Humidity** (actual value). **Range** then
+  covers the target humidity too. The automatic programs have fixed values, so temperature and
+  humidity cannot be changed while one is selected. Choosing a program may
+  start the sauna, so it needs the same permission and door check. With
+  confirmation enabled it only works while the sauna is on.
+- The door check applies to Alexa only, not to the app or push buttons, and is
+  **not a safety device**. Make sure nothing lies on the heater before
+  switching on.
+- Do not add the sauna to an Alexa room group: "set the bathroom to 22 degrees"
+  might then address the sauna as well.
 
 ---
 

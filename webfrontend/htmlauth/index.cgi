@@ -852,6 +852,14 @@ sub sanitize_devices {
             ? ($vent_hours + 0) : 24;
         $vent_hours = 1   if $vent_hours < 1;
         $vent_hours = 168 if $vent_hours > 168;
+        # Sauna setpoint limits in deg C. Same rules as saunaTempRange() in
+        # devices-config.js: 30..110, an inverted pair falls back to 40..100.
+        my ($sauna_min, $sauna_max) = map {
+            my ($v, $dflt) = @$_;
+            $v = (defined $v && $v =~ /^\d+$/) ? ($v + 0) : $dflt;
+            $v < 30 ? 30 : $v > 110 ? 110 : $v;
+        } ([$d->{saunaMinTemp}, 40], [$d->{saunaMaxTemp}, 100]);
+        ($sauna_min, $sauna_max) = (40, 100) if $sauna_min >= $sauna_max;
         # Binary-sensor ModeController custom labels. Trim + cap at 64
         # chars to match the daemon-side clampLabel; empty strings are
         # allowed and indicate "Discovery should use the generic fallback".
@@ -884,6 +892,11 @@ sub sanitize_devices {
             timedSwitchPulse        => (exists $d->{timedSwitchPulse}
                                         ? ($d->{timedSwitchPulse} ? JSON::PP::true : JSON::PP::false)
                                         : JSON::PP::false),
+            # Sauna: switching on via Alexa and its confirmation are opt-in.
+            saunaAllowTurnOn        => ($d->{saunaAllowTurnOn}   ? JSON::PP::true : JSON::PP::false),
+            saunaConfirmTurnOn      => ($d->{saunaConfirmTurnOn} ? JSON::PP::true : JSON::PP::false),
+            saunaMinTemp            => $sauna_min,
+            saunaMaxTemp            => $sauna_max,
             thermostatOverrideHours => $override_hours,
             audioVolumeStep         => $vol_step,
             # Sensor polarity (Motion/Contact). Default TRUE — the only

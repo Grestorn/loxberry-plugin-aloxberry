@@ -48,6 +48,7 @@ als definitiven Weg, dein Gerät im Tab *Geräte* zu finden.
 | **Sequenzer** (sequenzielle Steuerung) — `Sequential` | Szene | Modus (Programme) | Benanntes Programm starten; erscheint als Szene. |
 | **Intelligente Raumregelung** — `IRoomControllerV2` | Thermostat | Thermostat + Temperatursensor (+ optional Feuchte) | „stelle *Name* auf 21 Grad", „wie ist die Temperatur von *Name*?" |
 | **Klimaanlagensteuerung** — `ACControl` | Klimaanlage | Power, Thermostat, Temperatursensor, Modus (Lüfter) | Temperatur, Heizen/Kühlen/Auto, Lüfterstufe. |
+| **Saunasteuerung** — `Sauna` | Sonstiges | Power, Bereich (Zieltemperatur), Temperatursensor (+ optional Türkontakt) | „schalte *Name* aus", „stelle die Temperatur von *Name* auf 85", „erhöhe die Temperatur von *Name* um 5". Einschalten muss erst erlaubt werden — siehe [Sauna](#sauna). |
 | **Raumlüftungssteuerung** — `Ventilation` | Lüfter | Power, Bereich (Stufe), Modus (+ optional Temp/Feuchte) | Ein/Aus, Stufe, Modus (zeitlich begrenzt). |
 | **Music Server Zone** (Loxone MusicServer, abgekündigt) — `AudioZone` | Streaming-Gerät | Power, Lautsprecher, Wiedergabe, Wiedergabestatus, Schalter, Modus (Quelle) | Lautstärke, Stumm, Play/Pause, Zonenfavorit per Name wählen. |
 | **Audio Player** (Loxone Audioserver) — `AudioZoneV2` | Streaming-Gerät | Power, Lautsprecher, Wiedergabe, Wiedergabestatus, Schalter | Lautstärke, Stumm, Play/Pause. **Keine Favoritenwahl** — siehe Hinweis unten. |
@@ -177,6 +178,34 @@ Diese erscheinen nur bei den Typen, für die sie gelten:
 | **Logik umkehren** | Sensoren | Erkannt/frei (offen/geschlossen) tauschen, wenn dein Kontakt invertiert verdrahtet ist. |
 | **Dauer (Std.)** | Lüftung | Wie lange eine Alexa-Stufen-/Modusänderung gilt, bevor die Loxone-Automatik wieder greift (1–168 Std.). |
 | **Aktiv-/Inaktiv-Bezeichnung** | Binärsensoren mit Modus | Eigene Wörter statt „Erkannt/Offen" — z. B. „Belegt/Frei", „Nass/Trocken". |
+
+---
+
+## Sauna
+
+- **Einschalten** ist ab Werk gesperrt. Erlaube es mit **Einschalten per Alexa
+  erlauben**. Mit **Einschalten bestätigen lassen** fragt Alexa vorher nach;
+  Amazon unterstützt das nur in einigen Sprachen, probiere es also aus.
+- **Ausschalten** startet die Trocknung, wie der Taster in Loxone. Während
+  Trocknung und Lüftung zeigt Alexa die Sauna bereits als „aus".
+- **Temperatur**: Ein neuer Zielwert schaltet die Sauna nie ein. Werte
+  außerhalb von **Min./Max.** werden abgelehnt. Die Sauna ist bewusst kein
+  Alexa-Thermostat, denn Alexa begrenzt Thermostate auf etwa 32 °C.
+- **Türkontakt**: Das Plugin nutzt den Eingang **Dc** des Saunabausteins; im
+  Plugin ist nichts zu verdrahten. Ist er belegt, schaltet Alexa die Sauna bei
+  offener Tür nicht ein. Ohne Türkontakt entfällt die Prüfung. Alexa nennt den
+  Grund mit eigenen Worten, nicht unbedingt „Tür offen".
+- **Sauna mit Verdampfer**: Zusätzlich anhakbar sind **Modus** (Programme wie
+  Kräutersauna oder Sanftes Dampfbad) und **Feuchte** (Istwert). **Bereich**
+  umfasst dann auch die Zielfeuchte. Die Automatikprogramme haben feste Werte; Temperatur
+  und Feuchte lassen sich dann nicht ändern. Eine Programmwahl kann die Sauna
+  starten und unterliegt daher derselben Freigabe und Türprüfung. Ist die
+  Bestätigung aktiv, geht sie nur bei eingeschalteter Sauna.
+- Die Türprüfung gilt nur für Alexa, nicht für App oder Taster, und ersetzt
+  **keine Sicherheitseinrichtung**. Prüfe vor dem Einschalten, dass nichts auf
+  dem Ofen liegt.
+- Nimm die Sauna nicht in eine Alexa-Raumgruppe auf: „Bad auf 22 Grad" könnte
+  sonst auch die Sauna ansprechen.
 
 ---
 

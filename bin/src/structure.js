@@ -415,6 +415,31 @@ const TYPE_MAP = Object.freeze({
     ],
     allowedCategories: ['AIR_CONDITIONER', 'THERMOSTAT', 'OTHER'],
   },
+  // Sauna — Loxone "Sauna controller" (with or without evaporator).
+  // RangeController carries the target temperature, PowerController the
+  // on/off, TemperatureSensor the cabin temperature.
+  //
+  // Deliberately NOT a ThermostatController / THERMOSTAT: Alexa caps
+  // thermostat setpoints at about 32 degC with no way to declare another
+  // range, and turns "switch on" into SetThermostatMode instead of TurnOn.
+  // Both were seen on a real sauna.
+  //
+  // Saunas with an evaporator (details.hasVaporizer) additionally offer the
+  // program (ModeController) and actual humidity (HumiditySensor), and
+  // RangeController gains a second instance for the target humidity.
+  //
+  // ContactSensor is the block's own door contact (input Dc), not a separate
+  // Loxone control. It is optional AND only offered when the block reports
+  // details.hasDoorSensor, because many saunas have no contact at all.
+  //
+  // Switching on is opt-in per device (saunaAllowTurnOn): this starts a
+  // several-kW heater, so exposing the sauna must not imply it.
+  Sauna: {
+    category: 'OTHER',
+    capabilities: ['PowerController', 'RangeController', 'TemperatureSensor'],
+    optionalCapabilities: ['ContactSensor', 'ModeController', 'HumiditySensor'],
+    allowedCategories: ['OTHER', 'SWITCH'],
+  },
   // Radio — Loxone "Radio buttons" block (8x or 16x variants). Named-slot
   // picker: N labeled outputs, one active at a time, optional "All Off"
   // (id=0) when details.allOff is set. Pure ModeController fit: each
@@ -489,8 +514,22 @@ function alexaInfoForType(type) {
 const OPTIONAL_CAPABILITY_REQUIRED_STATE = Object.freeze({
   IRoomControllerV2: Object.freeze({ HumiditySensor: 'humidityActual' }),
 });
-function filterOptionalCapabilities(type, optionalCaps, states) {
+// Same idea, but keyed on a boolean in the control's `details` block. The
+// Sauna's `doorClosed` state is only valid when hasDoorSensor is true
+// (Structure File V17 p.118), so the state's mere presence proves nothing.
+const OPTIONAL_CAPABILITY_REQUIRED_DETAIL = Object.freeze({
+  Sauna: Object.freeze({
+    ContactSensor:   'hasDoorSensor',
+    ModeController:  'hasVaporizer',
+    HumiditySensor:  'hasVaporizer',
+  }),
+});
+function filterOptionalCapabilities(type, optionalCaps, states, details) {
   if (!Array.isArray(optionalCaps)) return null;
+  const detailReqs = OPTIONAL_CAPABILITY_REQUIRED_DETAIL[type];
+  if (detailReqs) {
+    return optionalCaps.filter((cap) => !detailReqs[cap] || !!details?.[detailReqs[cap]]);
+  }
   const reqs = OPTIONAL_CAPABILITY_REQUIRED_STATE[type];
   if (!reqs) return [...optionalCaps];
   return optionalCaps.filter((cap) => {
@@ -507,7 +546,7 @@ const V1_IMPLEMENTED_TYPES = new Set([
   'LightController', 'LightControllerV2', 'ColorPickerV2',
   'Jalousie', 'Window', 'Gate', 'Slider',
   'Radio', 'ValueSelector', 'Sequential',
-  'IRoomControllerV2', 'ACControl', 'Ventilation',
+  'IRoomControllerV2', 'ACControl', 'Ventilation', 'Sauna',
   'AudioZone', 'AudioZoneV2',
   'PresenceDetector', 'WindowMonitor',
   'InfoOnlyDigital', 'InfoOnlyAnalog',
@@ -684,7 +723,7 @@ class StructureCache extends EventEmitter {
           // without a wired humidity input) is dropped so the picker never
           // offers a role that would always resolve to null.
           optionalCapabilities: filterOptionalCapabilities(
-            type, info.optionalCapabilities, states),
+            type, info.optionalCapabilities, states, ctrl?.details),
           // Capabilities that are alternative renderings of one underlying
           // Loxone value — the picker treats them as a radio-group (at
           // most one active). Null when the type's capabilities are

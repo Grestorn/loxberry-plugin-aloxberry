@@ -14,6 +14,13 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 ## [Unreleased]
 
 ### Added
+- **Loxone saunas (`Sauna`) can be controlled with Alexa**: switch off with
+  drying phase, set or adjust the target temperature, ask for the current
+  temperature. Switching on has to be allowed per device and can optionally be
+  confirmed by voice. If the sauna block has a door contact (input Dc), Alexa
+  does not switch the sauna on while the door is open. Saunas with an evaporator
+  also offer their programs and the humidity.
+  [Details](doc/user/en/devices.md#sauna)
 - **Gates can be exposed as voice-code-protected garage doors.** A Loxone
   `Gate` now has two renderings, chosen by its Alexa category. The default
   (`DOOR`) is unchanged. The new opt-in (`GARAGE_DOOR`) declares the device in

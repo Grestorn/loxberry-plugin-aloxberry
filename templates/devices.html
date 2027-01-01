@@ -341,6 +341,12 @@
     modeLabelActive:'<TMPL_VAR NAME=DEVICES.MODE_LABEL_ACTIVE ESCAPE=JS>',
     modeLabelInactive:'<TMPL_VAR NAME=DEVICES.MODE_LABEL_INACTIVE ESCAPE=JS>',
     garageNote:    '<TMPL_VAR NAME=DEVICES.GARAGE_NOTE ESCAPE=JS>',
+    saunaAllowOn:  '<TMPL_VAR NAME=DEVICES.SAUNA_ALLOW_ON ESCAPE=JS>',
+    saunaConfirm:  '<TMPL_VAR NAME=DEVICES.SAUNA_CONFIRM ESCAPE=JS>',
+    saunaMin:      '<TMPL_VAR NAME=DEVICES.SAUNA_MIN ESCAPE=JS>',
+    saunaMax:      '<TMPL_VAR NAME=DEVICES.SAUNA_MAX ESCAPE=JS>',
+    saunaDoorYes:  '<TMPL_VAR NAME=DEVICES.SAUNA_DOOR_YES ESCAPE=JS>',
+    saunaDoorNo:   '<TMPL_VAR NAME=DEVICES.SAUNA_DOOR_NO ESCAPE=JS>',
   };
 
   // Hover tooltips (native title=""). Keyed text from the language ini so
@@ -360,6 +366,10 @@
     volumeStep:       '<TMPL_VAR NAME=DEVICES.TIP_VOLUME_STEP ESCAPE=JS>',
     invertPolarity:   '<TMPL_VAR NAME=DEVICES.TIP_INVERT_POLARITY ESCAPE=JS>',
     garageNote:       '<TMPL_VAR NAME=DEVICES.TIP_GARAGE_NOTE ESCAPE=JS>',
+    saunaAllowOn:     '<TMPL_VAR NAME=DEVICES.TIP_SAUNA_ALLOW_ON ESCAPE=JS>',
+    saunaConfirm:     '<TMPL_VAR NAME=DEVICES.TIP_SAUNA_CONFIRM ESCAPE=JS>',
+    saunaRange:       '<TMPL_VAR NAME=DEVICES.TIP_SAUNA_RANGE ESCAPE=JS>',
+    saunaDoor:        '<TMPL_VAR NAME=DEVICES.TIP_SAUNA_DOOR ESCAPE=JS>',
     ventilationHours: '<TMPL_VAR NAME=DEVICES.TIP_VENTILATION_HOURS ESCAPE=JS>',
     modeLabelActive:  '<TMPL_VAR NAME=DEVICES.TIP_MODE_LABEL_ACTIVE ESCAPE=JS>',
     modeLabelInactive:'<TMPL_VAR NAME=DEVICES.TIP_MODE_LABEL_INACTIVE ESCAPE=JS>',
@@ -827,7 +837,8 @@
 
     // Reverse-axis (RangeController). Rendered for any type that can have
     // RangeController; disabled until that capability is active.
-    if (typeCanHave('RangeController')) {
+    // Not for the sauna, whose ranges are temperature and humidity.
+    if (typeCanHave('RangeController') && !(ctrl && ctrl.type === 'Sauna')) {
       var axisOn = capActive('RangeController');
       var rangeInv = el('input', {
         type: 'checkbox', checked: boolWithTypeDefault('rangeAxisInverted'),
@@ -854,8 +865,36 @@
         'PowerController', pulseOn,
         isSls ? tip.timedTriggerSls : tip.timedTriggerCsw));
     }
-    // Thermostat override checkbox + duration.
-    if (typeCanHave('ThermostatController')) {
+    // Sauna: switch-on opt-in, confirmation, setpoint limits, and whether the
+    // block has a door contact. The contact needs no mapping here: it is the
+    // block's own Dc input, reported by Loxone as details.hasDoorSensor.
+    var isSauna = ctrl && ctrl.type === 'Sauna';
+    if (isSauna) {
+      [['saunaAllowTurnOn', i18n.saunaAllowOn, tip.saunaAllowOn],
+       ['saunaConfirmTurnOn', i18n.saunaConfirm, tip.saunaConfirm]].forEach(function (o) {
+        var cb = el('input', {
+          type: 'checkbox', checked: d[o[0]] === true,
+          'data-field': o[0], 'data-uuid': d.uuid,
+        });
+        settingChildren.push(settingRow([cb, ' ' + o[1]],
+          'PowerController', capActive('PowerController'), o[2]));
+      });
+      [['saunaMinTemp', i18n.saunaMin, 40], ['saunaMaxTemp', i18n.saunaMax, 100]].forEach(function (o) {
+        var num = el('input', {
+          type: 'number', min: '30', max: '110', step: '1',
+          value: String(d[o[0]] || o[2]), style: 'width: 4em;',
+          'data-saunatemp': o[0], 'data-uuid': d.uuid,
+        });
+        settingChildren.push(settingRow([' ' + o[1] + ' ', num],
+          'RangeController', capActive('RangeController'), tip.saunaRange));
+      });
+      settingChildren.push(el('span', {
+        className: 'ax-hint', title: tip.saunaDoor,
+        text: (ctrl.details && ctrl.details.hasDoorSensor) ? i18n.saunaDoorYes : i18n.saunaDoorNo,
+      }));
+    }
+    // Thermostat override checkbox + duration. A sauna has no schedule.
+    if (typeCanHave('ThermostatController') && !isSauna) {
       var thermoOn = capActive('ThermostatController');
       var ovrCb = el('input', {
         type: 'checkbox', checked: boolWithTypeDefault('thermostatUseOverride'),
@@ -886,7 +925,8 @@
     }
     // Sensor polarity — gated by MotionSensor OR ContactSensor (either
     // detection capability uses the same wire reading).
-    if (typeCanHave('MotionSensor') || typeCanHave('ContactSensor')) {
+    // Not for the sauna: its Dc input has a fixed meaning.
+    if ((typeCanHave('MotionSensor') || typeCanHave('ContactSensor')) && !isSauna) {
       var polOn = capActive('MotionSensor') || capActive('ContactSensor');
       var polInv = el('input', {
         type: 'checkbox', checked: boolWithTypeDefault('sensorPolarityInverted'),
@@ -1074,6 +1114,11 @@
       // TimedSwitch timed-trigger opt-in. Always seeds false (no type
       // defaults it on); the daemon ignores it for non-TimedSwitch controls.
       timedSwitchPulse: !!(ctrl.defaults && ctrl.defaults.timedSwitchPulse),
+      // Sauna: switching on via Alexa is opt-in. Ignored for other types.
+      saunaAllowTurnOn: false,
+      saunaConfirmTurnOn: false,
+      saunaMinTemp: 40,
+      saunaMaxTemp: 100,
       // Volume step (Speaker AdjustVolume) — same idempotent-pre-seed pattern.
       audioVolumeStep: (ctrl.defaults && ctrl.defaults.audioVolumeStep) || 5,
       // Sensor polarity (Motion/Contact). Seed from the type default —
@@ -1346,6 +1391,15 @@
       if (n > 168) n = 168;
       t.value = String(n);          // reflect clamp back into the input
       updateField(uuid, 'thermostatOverrideHours', n);
+      return;
+    }
+    var saunaTemp = t.getAttribute && t.getAttribute('data-saunatemp');
+    if (uuid && saunaTemp) {
+      var st = parseInt(t.value, 10);
+      if (!isFinite(st)) st = saunaTemp === 'saunaMinTemp' ? 40 : 100;
+      st = Math.max(30, Math.min(110, st));
+      t.value = String(st);
+      updateField(uuid, saunaTemp, st);
       return;
     }
     if (uuid && t.getAttribute && t.getAttribute('data-volstep')) {

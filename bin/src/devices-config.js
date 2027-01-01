@@ -312,6 +312,11 @@ class DevicesConfig extends EventEmitter {
         // behaviour for existing devices.json entries. Only meaningful for
         // TimedSwitch endpoints; ignored otherwise.
         timedSwitchPulse:        d.timedSwitchPulse === true,
+        // Sauna options (ignored for every other type). Switching on is opt-in;
+        // confirmation makes Alexa ask back before it sends TurnOn.
+        saunaAllowTurnOn:   d.saunaAllowTurnOn === true,
+        saunaConfirmTurnOn: d.saunaConfirmTurnOn === true,
+        ...saunaTempRange(d.saunaMinTemp, d.saunaMaxTemp),
         // Step size used for AdjustVolume when Alexa sends volumeDefault=true
         // ("louder"/"quieter" with no explicit amount). Clamped 1..50 so a
         // hand-edited devices.json can't push a runaway step.
@@ -503,6 +508,11 @@ class DevicesConfig extends EventEmitter {
         thermostatOverrideHours: clampOverrideHours(d.thermostatOverrideHours),
         // TimedSwitch timed-trigger flag — handler reads it in _handlePower.
         timedSwitchPulse:        d.timedSwitchPulse === true,
+        // Sauna options (ignored for every other type). Switching on is opt-in;
+        // confirmation makes Alexa ask back before it sends TurnOn.
+        saunaAllowTurnOn:   d.saunaAllowTurnOn === true,
+        saunaConfirmTurnOn: d.saunaConfirmTurnOn === true,
+        ...saunaTempRange(d.saunaMinTemp, d.saunaMaxTemp),
         // Volume step (Speaker AdjustVolume) — only meaningful for
         // AudioZone endpoints. Handler reads at directive time.
         audioVolumeStep:         clampVolumeStep(d.audioVolumeStep),
@@ -547,6 +557,20 @@ function clampOverrideHours(h) {
   const n = Number(h);
   if (!Number.isFinite(n)) return 12;
   return Math.max(1, Math.min(168, Math.round(n)));
+}
+
+// Setpoints Alexa may request for a Sauna, in whole °C. Hard limits 30..110;
+// a missing, malformed or inverted pair falls back to 40..100 as a whole.
+function saunaTempRange(minRaw, maxRaw) {
+  const bound = (raw, dflt) => {
+    const n = raw == null || raw === '' ? NaN : Number(raw);
+    return Number.isFinite(n) ? Math.max(30, Math.min(110, Math.round(n))) : dflt;
+  };
+  const min = bound(minRaw, 40);
+  const max = bound(maxRaw, 100);
+  return min < max
+    ? { saunaMinTemp: min, saunaMaxTemp: max }
+    : { saunaMinTemp: 40, saunaMaxTemp: 100 };
 }
 
 // Same bounds as the thermostat override, but a higher default (24h vs
