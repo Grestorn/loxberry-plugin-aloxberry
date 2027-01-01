@@ -1640,8 +1640,17 @@ class DirectiveRouter {
         ctrlBs.type === 'InfoOnlyDigital'
       );
       if (isBinary) {
-        const labelActive   = (endpoint.modeLabelActive   || '').trim() || 'Active';
-        const labelInactive = (endpoint.modeLabelInactive || '').trim() || 'Inactive';
+        let labelActive   = (endpoint.modeLabelActive   || '').trim() || 'Active';
+        let labelInactive = (endpoint.modeLabelInactive || '').trim() || 'Inactive';
+        // Two labels that sound the same ("Ja" / "Ja") would break the whole
+        // Discovery (issue #9). Dropping one of the two states makes no sense
+        // here, so both go back to the defaults.
+        if (spokenNameKey(labelActive) === spokenNameKey(labelInactive)) {
+          this.log.info({ endpointId: endpoint.endpointId, labelActive, labelInactive },
+            'ModeController: both state labels sound the same, advertising "Active" / "Inactive"');
+          labelActive = 'Active';
+          labelInactive = 'Inactive';
+        }
         caps.push({
           type: 'AlexaInterface',
           interface: 'Alexa.ModeController',
@@ -1745,7 +1754,9 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlVent = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlVent?.type === 'Ventilation') {
-        const modes = this._resolveVentModeList(endpoint);
+        // Two modes with the same name would break the whole Discovery
+        // (issue #9). First one wins.
+        const modes = this._advertisable(endpoint, 'Ventilation', this._resolveVentModeList(endpoint));
         if (modes && modes.length > 0) {
           caps.push({
             type: 'AlexaInterface',
@@ -1791,7 +1802,11 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlAc = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlAc?.type === 'ACControl') {
-        const fanSlots = this._resolveACFanSpeedSlots(endpoint) || [];
+        // Two speeds with the same name would break the whole Discovery
+        // (issue #9). First one wins, the slot numbers stay as they are.
+        const fanSlots = this._advertisable(endpoint, 'AC.FanSpeed',
+          (this._resolveACFanSpeedSlots(endpoint) || []).map((s) => ({ id: s.slot, name: s.name })))
+          .map((m) => ({ slot: m.id, name: m.name }));
         if (fanSlots.length > 0) {
           caps.push({
             type: 'AlexaInterface',

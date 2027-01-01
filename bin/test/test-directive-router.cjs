@@ -3757,6 +3757,30 @@ function newRouter(endpoints, opts) {
     eq(modes.map((m) => m.value).join(','), '2,9', 'first "Ö3" (slot 2) wins; slot values unchanged');
   });
 
+  await test('ACControl Discovery: duplicate fan speed names are advertised once (#9)', async () => {
+    const modes = await discoverModes(acControlEnv({ fanspeedsJson: '["Auto","Low","Low","High"]' }), 'Aloxberry.AC.FanSpeed');
+    noDuplicateNames(modes, 'ACControl');
+    eq(modes.map((m) => m.value).join(','), '0,1,3', 'first "Low" (slot 1) wins; slot values unchanged');
+  });
+
+  await test('Ventilation Discovery: two modes with the same name are advertised once (#9)', async () => {
+    const env = ventilationEnv({ modes: [
+      { id: 0, name: 'Exhaust' }, { id: 1, name: 'exhaust' }, { id: 2, name: 'Bypass' },
+    ] });
+    const modes = await discoverModes(env, 'Aloxberry.Ventilation.Mode');
+    noDuplicateNames(modes, 'Ventilation');
+    eq(modes.map((m) => m.value).join(','), '0,2', 'first "Exhaust" (id 0) wins');
+  });
+
+  await test('Binary-sensor Discovery: labels that sound the same fall back to Active/Inactive (#9)', async () => {
+    for (const [modeLabelActive, modeLabelInactive] of [['Ja', 'Ja'], ['Ja!', 'ja'], ['Inactive', ''], ['', 'active']]) {
+      const env = infoOnlyDigitalEnv({ capabilities: ['ModeController'], modeLabelActive, modeLabelInactive });
+      const modes = await discoverModes(env, 'Aloxberry.BinarySensor');
+      eq(modes.map((m) => `${m.value}=${m.name}`).join(','), '0=Inactive,1=Active',
+        `"${modeLabelActive}" / "${modeLabelInactive}" -> both states with the default labels`);
+    }
+  });
+
   await test('Radio Discovery without duplicates is unchanged by the filter', async () => {
     const modes = await discoverModes(radioEnv(), 'Aloxberry.Radio');
     eq(modes.map((m) => m.value).join(','), '1,2,5', 'all three outputs kept');
