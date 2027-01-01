@@ -16,7 +16,6 @@
 //   7. Periodically reflect connection/event state into data/state.json
 //      so the Perl CGI status page can read what's going on.
 
-const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const { createLogger } = require('./log');
@@ -29,8 +28,8 @@ const { LocalHttpServer } = require('./local-http');
 const { PairingsTracker } = require('./pairings');
 const { StructureCache } = require('./structure');
 const { DevicesConfig } = require('./devices-config');
-const { load: loadMsConfig, loadWithCredentials } = require('./miniserver-config');
-const { fetchPublicKey } = require('./miniserver-probe');
+const { loadWithCredentials } = require('./miniserver-config');
+const { MiniserverConnection } = require('./miniserver-connection');
 const { MiniserverTokenStore } = require('./miniserver-token-store');
 const { MiniserverStateCache } = require('./state-cache');
 const { StateReporter } = require('./state-reporter');
@@ -122,9 +121,7 @@ async function main() {
   const bootstrapMiniserverSession = async () => {
     bootstrapAttempt += 1;
     try {
-      const [msConfig] = await loadMsConfig();
-      const pem = await fetchPublicKey(msConfig);
-      const publicKey = crypto.createPublicKey(pem);
+      const connection = await MiniserverConnection.open({ log });
       const tokenStore = new MiniserverTokenStore({ dataDir: config.dataDir, log });
 
       const getCredentials = async () => {
@@ -146,7 +143,7 @@ async function main() {
           intervalMs: config.msPollIntervalMinutes * 60_000,
           log,
           sessionFactory: () => new MiniserverSession({
-            msConfig, publicKey, daemonUuid, tokenStore, stateCache, log,
+            connection, daemonUuid, tokenStore, stateCache, log,
             autoReconnect: false,
             getCredentials,
           }),
@@ -165,7 +162,7 @@ async function main() {
         });
       } else {
         session = new MiniserverSession({
-          msConfig, publicKey, daemonUuid, tokenStore, stateCache, log,
+          connection, daemonUuid, tokenStore, stateCache, log,
           getCredentials,
         });
         session.on('authenticated', ({ viaCachedToken }) => {
