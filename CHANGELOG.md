@@ -47,6 +47,28 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
   ([#2](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/2))
 - **The plugin reconnects after the bridge replaced its connection.** It used to
   give up in that case and stay offline until it was restarted.
+- **Duplicate names no longer hide all your devices, for the remaining device
+  types too.** The same Alexa rule as above also applies to radio buttons
+  (`Radio`), sequences, AudioZone favorites, ventilation modes and the fan
+  speeds of an air conditioner. If two names of one device sound the same,
+  Alexa now only gets the first one. If the two custom labels of a sensor sound
+  the same, Alexa gets "Active" and "Inactive" instead.
+  ([#9](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/9))
+- **Alexa receives state changes again after "Kill all Alexa pairings".** Until
+  the plugin was restarted, states were still sent under the old Plugin ID and
+  reached nobody, even after linking the skill again.
+  ([#13](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/13))
+- **State changes of controls changed in Loxone Config arrive without a
+  restart.** After the plugin has loaded the new structure from the Miniserver,
+  it also watches its new states.
+  ([#13](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/13))
+- **The plugin follows a changed Miniserver address.** After a change in
+  LoxBerry's Miniserver settings or a new CloudDNS address, Alexa got no more
+  state changes until the plugin was restarted.
+  ([#14](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/14))
+- **Miniservers with an IPv6 address work.** The plugin could not connect to
+  receive state changes, and the status page showed `Invalid URL`.
+  ([#15](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/15))
 
 ### Security
 - **Each Alexa command runs only once.** A recorded command can no longer be
