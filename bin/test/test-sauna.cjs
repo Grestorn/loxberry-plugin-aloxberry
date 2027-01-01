@@ -155,6 +155,8 @@ await test('discovery', async () => {
     supportedRange: { minimumValue: 40, maximumValue: 100, precision: 1 },
     unitOfMeasure: 'Alexa.Unit.Temperature.Celsius' }, 'temperature range');
   check(!!c['Alexa.ContactSensor'], 'door contact advertised');
+  eq(c['Alexa.ContactSensor'].semantics.stateMappings.map((m) => [m.states[0], m.value]),
+    [['Alexa.States.Closed', 'NOT_DETECTED'], ['Alexa.States.Open', 'DETECTED']], 'door wording matches the reported values');
   check(!c['Aloxberry.Sauna.Mode'] && !c['Aloxberry.Sauna.Humidity'] && !c['Alexa.HumiditySensor'],
     'no evaporator: no program/humidity');
   check(!c['Alexa.PowerController'].verificationsRequired, 'no confirmation by default');
@@ -201,10 +203,10 @@ await test('evaporator programs and humidity', async () => {
 await test('ReportState', async () => {
   let p = await env({ state: { active: 1 } }).props();
   eq([p.powerState, p.temperature.value, p['Aloxberry.Sauna.Temperature'], p.targetSetpoint, p.detectionState],
-    ['ON', 21, 85, undefined, 'DETECTED'], 'in use');
+    ['ON', 21, 85, undefined, 'NOT_DETECTED'], 'in use; door closed');
   eq([p.mode, p['Aloxberry.Sauna.Humidity'], p.relativeHumidity], [undefined, undefined, undefined], 'no evaporator values');
   p = await env({ state: { active: 1, drying: 1, doorClosed: 0 } }).props();
-  eq([p.powerState, p.detectionState], ['OFF', 'NOT_DETECTED'], 'drying counts as off; door open');
+  eq([p.powerState, p.detectionState], ['OFF', 'DETECTED'], 'drying counts as off; door open');
   check(!('detectionState' in await env({ door: false }).props()), 'no contact: no door state');
   p = await env({ vapor: true, state: { mode: 2, humidityTarget: 45, humidityActual: 38.6 } }).props();
   eq([p.mode, p['Aloxberry.Sauna.Humidity'], p.relativeHumidity], ['2', 45, 39], 'evaporator values');
@@ -230,7 +232,7 @@ await test('ChangeReports', async () => {
   push('active', 1); push('drying', 1); push('doorClosed', 1); push('mode', 4); push('humidityTarget', 50);
   eq(sent.map((p) => [p.name, p.value]), [
     ['rangeValue', 90],
-    ['powerState', 'ON'], ['powerState', 'OFF'], ['detectionState', 'DETECTED'],
+    ['powerState', 'ON'], ['powerState', 'OFF'], ['detectionState', 'NOT_DETECTED'],
     ['mode', '4'], ['rangeValue', 50],
   ], 'one correct report per change');
   reporter.stop();

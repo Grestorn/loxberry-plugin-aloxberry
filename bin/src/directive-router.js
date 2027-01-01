@@ -367,6 +367,11 @@ function saunaHasDoorSensor(control) {
   return control?.type === 'Sauna' && !!control.details?.hasDoorSensor;
 }
 
+// Alexa's ContactSensor: DETECTED = open, NOT_DETECTED = closed.
+function saunaDoorDetectionState(doorClosed) {
+  return doorClosed !== 0 ? 'NOT_DETECTED' : 'DETECTED';
+}
+
 // Evaporator saunas. Program ids are Loxone's `mode` numbers (Structure File
 // V17 p.118). 0 ("Off") is not offered: PowerController covers it.
 const MODE_INSTANCE_SAUNA      = 'Aloxberry.Sauna.Mode';
@@ -1940,6 +1945,8 @@ class DirectiveRouter {
       // documented ContactSensor semantic. The mapping holds *regardless*
       // of whether the user inverts polarity; inversion happens on the
       // wire, not in the semantic layer.
+      // The sauna follows Amazon's definition instead (DETECTED = open).
+      const sauna = this._isSauna(endpoint);
       caps.push({
         type: 'AlexaInterface',
         interface: 'Alexa.ContactSensor',
@@ -1954,12 +1961,12 @@ class DirectiveRouter {
             {
               '@type': 'StatesToValue',
               states: ['Alexa.States.Closed'],
-              value: 'DETECTED',
+              value: sauna ? 'NOT_DETECTED' : 'DETECTED',
             },
             {
               '@type': 'StatesToValue',
               states: ['Alexa.States.Open'],
-              value: 'NOT_DETECTED',
+              value: sauna ? 'DETECTED' : 'NOT_DETECTED',
             },
           ],
         },
@@ -3235,14 +3242,13 @@ class DirectiveRouter {
     return saunaPowerState(active, this._saunaValue(endpoint, 'drying') ?? 0);
   }
 
-  // 'DETECTED' = contact made = door closed. The Dc input has a fixed meaning,
-  // so sensorPolarityInverted deliberately does not apply. Null when there is
-  // no contact or its state has not arrived yet.
-  _resolveSaunaDoor(endpoint) {
+  // true/false, or null when there is no contact or its state has not arrived
+  // yet. The Dc input has a fixed meaning, so sensorPolarityInverted
+  // deliberately does not apply.
+  _saunaDoorClosed(endpoint) {
     if (!saunaHasDoorSensor(this.structureCache?.getControl(endpoint?.uuid))) return null;
     const closed = this._saunaValue(endpoint, 'doorClosed');
-    if (closed == null) return null;
-    return closed !== 0 ? 'DETECTED' : 'NOT_DETECTED';
+    return closed == null ? null : closed !== 0;
   }
 
   // A sauna whose door contact was removed in Loxone Config may still have
@@ -3309,10 +3315,10 @@ class DirectiveRouter {
         'Switching the sauna on is not enabled in the plugin settings');
     }
     if (!saunaHasDoorSensor(this.structureCache.getControl(endpoint.uuid))) return null;
-    const door = this._resolveSaunaDoor(endpoint);
-    if (door === 'DETECTED') return null;
-    this.log.info({ endpointId: endpoint.endpointId, door }, 'sauna: refusing to switch on');
-    if (door == null) {
+    const doorClosed = this._saunaDoorClosed(endpoint);
+    if (doorClosed === true) return null;
+    this.log.info({ endpointId: endpoint.endpointId, doorClosed }, 'sauna: refusing to switch on');
+    if (doorClosed == null) {
       return errorResponse(h, 'ENDPOINT_UNREACHABLE', 'Sauna door state is not known yet');
     }
     return errorResponse(h, SAUNA_DOOR_OPEN_ERROR.type, 'The sauna door is open',
@@ -5097,7 +5103,10 @@ class DirectiveRouter {
       const control = this.structureCache?.getControl(endpoint.uuid);
       let state;
       if (control?.type === 'InfoOnlyDigital') state = this._resolveInfoOnlyDigitalState(endpoint);
-      else if (control?.type === 'Sauna') state = this._resolveSaunaDoor(endpoint);
+      else if (control?.type === 'Sauna') {
+        const closed = this._saunaDoorClosed(endpoint);
+        state = closed == null ? null : saunaDoorDetectionState(Number(closed));
+      }
       else state = this._resolveWindowMonitorState(endpoint);
       if (state != null) {
         properties.push({
@@ -5495,6 +5504,7 @@ module.exports = {
   // Sauna: shared so ChangeReports agree with ReportState.
   saunaPowerState,
   saunaHasDoorSensor,
+  saunaDoorDetectionState,
   saunaHasVaporizer,
   SAUNA_MODES,
   MODE_INSTANCE_SAUNA,

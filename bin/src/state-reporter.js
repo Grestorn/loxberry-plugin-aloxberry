@@ -37,7 +37,7 @@ const {
   rangeBoundsFor, mirrorInRange,
   thermostatScaleFor, alexaModeFromLoxone,
   polarize,
-  saunaPowerState, saunaHasDoorSensor, saunaHasVaporizer,
+  saunaPowerState, saunaHasDoorSensor, saunaDoorDetectionState, saunaHasVaporizer,
   SAUNA_MODES, MODE_INSTANCE_SAUNA, RANGE_INSTANCE_SAUNA_HUM, RANGE_INSTANCE_SAUNA_TEMP,
   MODE_INSTANCE_LIGHT_SCENE, OFF_SCENE_ID,
   MODE_INSTANCE_AC_FAN, alexaModeFromAC,
@@ -897,7 +897,7 @@ class StateReporter {
           return prop('Alexa.RangeController', 'rangeValue', Math.round(n), RANGE_INSTANCE_SAUNA_TEMP);
         case 'doorClosed':
           return saunaHasDoorSensor(control)
-            ? prop('Alexa.ContactSensor', 'detectionState', n !== 0 ? 'DETECTED' : 'NOT_DETECTED')
+            ? prop('Alexa.ContactSensor', 'detectionState', saunaDoorDetectionState(n))
             : [];
         case 'mode':
           return saunaHasVaporizer(control) && SAUNA_MODES[n]
