@@ -150,6 +150,7 @@ class BridgeClient extends EventEmitter {
         this.welcomeTimer = null;
       }
       this.stopActivityWatchdog();
+      this.wantsReconnect = false;
       if (this.ws) {
         try { this.ws.close(1000, 'master switch off'); } catch { /* ignore */ }
       }
@@ -158,7 +159,12 @@ class BridgeClient extends EventEmitter {
     } else {
       this.log.info('bridge client resumed (master switch on)');
       this.currentBackoffMs = this.config.reconnectInitialMs;
-      if (!this.ws && !this.reconnectTimer) {
+      if (this.ws) {
+        // Switched off and on again before the old socket finished closing.
+        // It will report 1000 (normal_close), which onClose would take as
+        // "do not retry".
+        this.wantsReconnect = true;
+      } else if (!this.reconnectTimer) {
         this.connect();
       }
     }
@@ -616,8 +622,15 @@ class BridgeClient extends EventEmitter {
   // reconnect, not the tail of a network failure, so the next attempt
   // should happen at the initial delay (1 s) not at whatever backed-off
   // delay we'd inherited from prior outages.
+  //
+  // While the master switch is off there is nothing to reconnect: the next
+  // setEnabled(true) opens a fresh socket, which reads the new identity.
   forceReconnect(reason) {
     if (this.stopped) return;
+    if (this.suspended) {
+      this.log.info({ reason }, 'reconnect skipped — master switch off');
+      return;
+    }
     this.log.warn({ reason }, 'forced reconnect requested');
     this.connectedOnce = false;
     this.wantsReconnect = true;
