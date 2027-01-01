@@ -34,10 +34,20 @@ test('RSA keyexchange round-trip using a locally-generated keypair', () => {
   const b64 = c.rsaEncryptKeyExchange(aesKey, aesIv, publicKey);
   check(typeof b64 === 'string' && b64.length > 0, 'returns non-empty base64 string');
 
-  const decryptedPlain = crypto.privateDecrypt(
-    { key: privateKey, padding: crypto.constants.RSA_PKCS1_PADDING },
+  // Node >= 18.19.1 / 20.11.1 refuses privateDecrypt with RSA_PKCS1_PADDING
+  // (CVE-2023-46809, Marvin attack). Decrypt without padding instead and
+  // check the PKCS#1 v1.5 block by hand: 0x00 0x02 <at least 8 non-zero
+  // random bytes> 0x00 <plaintext>. That also verifies the padding the
+  // Miniserver will see.
+  const block = crypto.privateDecrypt(
+    { key: privateKey, padding: crypto.constants.RSA_NO_PADDING },
     Buffer.from(b64, 'base64'),
-  ).toString('utf8');
+  );
+  check(block.length === 256, 'ciphertext is one 2048-bit RSA block');
+  check(block[0] === 0x00 && block[1] === 0x02, 'PKCS#1 v1.5 encryption block (00 02)');
+  const sep = block.indexOf(0x00, 2);
+  check(sep >= 10, 'at least 8 non-zero padding bytes before the separator');
+  const decryptedPlain = block.subarray(sep + 1).toString('utf8');
   const [keyHex, ivHex] = decryptedPlain.split(':');
   check(keyHex === aesKey.toString('hex'), 'roundtrip preserves aesKey hex');
   check(ivHex === aesIv.toString('hex'), 'roundtrip preserves aesIv hex');
