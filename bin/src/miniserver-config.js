@@ -33,6 +33,12 @@ const DEFAULT_TIMEOUT_MS = 5000;
 // also strip them for direct console.log calls.
 const kCredentials = Symbol('credentials');
 
+// LoxBerry stores IPv6 addresses (e.g. from CloudDNS) without brackets; in a
+// URL they need them, otherwise the port cannot be told apart.
+function urlHost(host) {
+  return host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+}
+
 class MiniserverConfig {
   constructor(raw) {
     this.msNo        = raw.msNo;
@@ -70,17 +76,17 @@ class MiniserverConfig {
   // The canonical HTTP(S) base URL — used for /jdev/* calls.
   httpsBase() {
     if (this.scheme === 'https' || this.preferHttps) {
-      return `https://${this.host}:${this.portHttps}`;
+      return `https://${urlHost(this.host)}:${this.portHttps}`;
     }
-    return `http://${this.host}:${this.portHttp}`;
+    return `http://${urlHost(this.host)}:${this.portHttp}`;
   }
 
   // The canonical WS(S) base URL — used to compose /ws/rfc6455.
   wsBase() {
     if (this.scheme === 'https' || this.preferHttps) {
-      return `wss://${this.host}:${this.portHttps}`;
+      return `wss://${urlHost(this.host)}:${this.portHttps}`;
     }
-    return `ws://${this.host}:${this.portHttp}`;
+    return `ws://${urlHost(this.host)}:${this.portHttp}`;
   }
 
   toJSON() {

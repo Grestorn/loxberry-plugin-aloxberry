@@ -36,6 +36,11 @@ flowchart LR
 - **Requirement:** a LoxBerry ≥ 3.0 (ships Node.js 18 by default, as required
   by the plugin) with a configured Loxone Miniserver. Older LoxBerry versions
   are not supported. Nothing else — no port forwarding, no public IP.
+- **Amazon account:** only accounts in Alexa's **Europe** region are supported.
+  Amazon assigns accounts from countries without their own Alexa support (for
+  example Poland) to the North America region, even within Europe. Linking the
+  skill works there, but Alexa finds no devices. See
+  [#3](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/3).
 - **Safety:** opt‑in per device, HMAC‑signed commands, no inbound
   exposure, Loxone credentials never leave the LoxBerry, prominent kill
   switches. See [`doc/user/en/security.md`](doc/user/en/security.md).

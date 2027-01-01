@@ -9,7 +9,7 @@
 | **Ein LoxBerry** | **Version 3.0 oder neuer wird benötigt.** Ältere LoxBerry-Versionen werden nicht unterstützt. |
 | **Node.js 18 oder neuer** | Wird vom Plugin-Daemon benötigt. LoxBerry 3.0 liefert Node.js 18 standardmäßig mit, ein normaler LoxBerry 3.0 erfüllt diese Voraussetzung also bereits. |
 | **Ein Loxone Miniserver** | In LoxBerry bereits eingerichtet (Einstellungen → Miniserver). Das Plugin nutzt diese Verbindung — du gibst hier **keine** Loxone-Zugangsdaten ein. |
-| **Ein Amazon-Konto mit Alexa** | Die Alexa-App auf dem Handy, angemeldet. |
+| **Ein Amazon-Konto mit Alexa** | Die Alexa-App auf dem Handy, angemeldet. Unterstützt werden nur Konten in der Alexa-Region **Europa**. Konten aus Ländern ohne eigene Alexa-Unterstützung (zum Beispiel Polen) ordnet Amazon der Region Nordamerika zu. Das Verknüpfen klappt dort, aber Alexa findet keine Geräte — siehe [#3](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/3). |
 | **Internetzugang vom LoxBerry** | Nur ausgehend. Keine Portweiterleitung, keine öffentliche IP, kein DynDNS nötig. |
 
 Mehr nicht. Die Cloud-Teile (AWS-Lambda-Backend + die Vermittlungs-*Bridge*)

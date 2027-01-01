@@ -43,11 +43,11 @@ function harness(device) {
   const sent = [];
   const stateCache = new MiniserverStateCache();
   const reporter = new StateReporter({
-    structure:     { getControl: (uuid) => (uuid === 'dev-gate' ? GATE_CONTROL : null) },
+    structure:     { getControl: (uuid) => (uuid === 'dev-gate' ? GATE_CONTROL : null), on() {}, off() {} },
     devicesConfig: { list: () => [device], on() {}, off() {} },
     stateCache,
     bridgeClient:  { sendReport: (m) => { sent.push(m); return true; } },
-    identity:      { userId: 'test-user', skillSecretBytes: Buffer.alloc(32, 7) },
+    identityRef:   { current: { userId: 'test-user', skillSecretBytes: Buffer.alloc(32, 7) } },
     log:           nullLog,
   });
   reporter.start();

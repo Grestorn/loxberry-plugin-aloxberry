@@ -216,11 +216,11 @@ await test('ChangeReports', async () => {
   const control = { type: 'Sauna', details: { hasDoorSensor: true, hasVaporizer: true },
     states: Object.fromEntries(STATES.map((s) => [s, `s-${s}`])) };
   const reporter = new StateReporter({
-    structure: { getControl: (u) => (u === 'sauna-uuid' ? control : null) },
+    structure: { getControl: (u) => (u === 'sauna-uuid' ? control : null), on() {}, off() {} },
     devicesConfig: { list: () => [{ uuid: 'sauna-uuid', enabled: true, displayCategory: 'OTHER', capabilities: ALL_CAPS }], on() {}, off() {} },
     stateCache,
     bridgeClient: { sendReport: (m) => { sent.push(JSON.parse(m.payload).changeReport.event.payload.change.properties[0]); return true; } },
-    identity: { userId: 'u', skillSecretBytes: Buffer.alloc(32, 7) },
+    identityRef: { current: { userId: 'u', skillSecretBytes: Buffer.alloc(32, 7) } },
     log,
   });
   reporter.start();

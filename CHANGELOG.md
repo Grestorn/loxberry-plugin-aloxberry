@@ -21,6 +21,65 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
   does not switch the sauna on while the door is open. Saunas with an evaporator
   also offer their programs and the humidity.
   [Details](doc/user/en/devices.md#sauna)
+
+### Fixed
+- **Duplicate names no longer hide all your devices, for the remaining device
+  types too.** Version 1.4.1 fixed this for lights only. It now also covers
+  radio buttons (`Radio`), sequences, AudioZone favorites, ventilation modes and
+  the fan speeds of an air conditioner. If two names of one device sound the
+  same, Alexa only gets the first one. If the two custom labels of a sensor
+  sound the same, Alexa gets "Active" and "Inactive" instead.
+  ([#9](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/9))
+- **Alexa receives state changes again after "Kill all Alexa pairings".** Until
+  the plugin was restarted, states were still sent under the old Plugin ID and
+  reached nobody, even after linking the skill again.
+  ([#13](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/13))
+- **State changes of controls changed in Loxone Config arrive without a
+  restart.** After the plugin has loaded the new structure from the Miniserver,
+  it also watches its new states.
+  ([#13](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/13))
+- **The plugin follows a changed Miniserver address.** After a change in
+  LoxBerry's Miniserver settings or a new CloudDNS address, Alexa got no more
+  state changes until the plugin was restarted.
+  ([#14](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/14))
+- **Miniservers with an IPv6 address work.** The plugin could not connect to
+  receive state changes, and the status page showed `Invalid URL`.
+  ([#15](https://github.com/Grestorn/loxberry-plugin-aloxberry/pull/15))
+
+## [1.5.0] — 2026-12-17
+
+### Fixed
+- **The plugin reconnects after the bridge replaced its connection.** It used to
+  give up in that case and stay offline until it was restarted.
+
+### Security
+- **Each Alexa command runs only once.** A recorded command can no longer be
+  repeated.
+- **State updates only reach the Alexa accounts you linked yourself**, even if
+  someone else used your Plugin ID.
+- **The Plugin ID is shown shortened** on the Setup page and in the log. Support
+  only needs the first characters; please do not publish the full ID.
+- **Settings in `daemon.env` are no longer executed as shell code**, and the
+  bridge URL is checked more strictly.
+- **Corrected documentation and privacy policy.** They claimed the bridge cannot
+  read commands. Commands are signed, but not encrypted.
+  [What that means for you](doc/user/en/security.md).
+
+## [1.4.1] — 2026-10-18
+
+### Fixed
+- **A LightController with hidden scenes no longer breaks discovery for all
+  devices.** Loxone Config hides an unused scene by naming it `-`, and the
+  plugin used to pass those names on to Alexa as scene names. Alexa rejects
+  a device list in which one light has several scenes with the same name,
+  and it does so silently and for *every* device, so nothing got discovered.
+  Scenes named `-` (and duplicate scene or mood names) are now left out of
+  the scene list Alexa sees; the daemon log names each one it skipped.
+  ([#2](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/2))
+
+## [1.4.0] — 2026-08-28
+
+### Added
 - **Gates can be exposed as voice-code-protected garage doors.** A Loxone
   `Gate` now has two renderings, chosen by its Alexa category. The default
   (`DOOR`) is unchanged. The new opt-in (`GARAGE_DOOR`) declares the device in
@@ -42,31 +101,6 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 - **New user documentation chapter: Gates & garage doors** (`gates.md`, English
   and German) — the two options side by side, how to set the code up, what you
   give up, and what the code does *not* cover.
-
-### Fixed
-- **A LightController with hidden scenes no longer breaks discovery for all
-  devices.** Loxone Config hides an unused scene by naming it `-`, and the
-  plugin used to pass those names on to Alexa as scene names. Alexa rejects
-  a device list in which one light has several scenes with the same name,
-  and it does so silently and for *every* device, so nothing got discovered.
-  Scenes named `-` (and duplicate scene or mood names) are now left out of
-  the scene list Alexa sees; the daemon log names each one it skipped.
-  ([#2](https://github.com/Grestorn/loxberry-plugin-aloxberry/issues/2))
-- **The plugin reconnects after the bridge replaced its connection.** It used to
-  give up in that case and stay offline until it was restarted.
-
-### Security
-- **Each Alexa command runs only once.** A recorded command can no longer be
-  repeated.
-- **State updates only reach the Alexa accounts you linked yourself**, even if
-  someone else used your Plugin ID.
-- **The Plugin ID is shown shortened** on the Setup page and in the log. Support
-  only needs the first characters; please do not publish the full ID.
-- **Settings in `daemon.env` are no longer executed as shell code**, and the
-  bridge URL is checked more strictly.
-- **Corrected documentation and privacy policy.** They claimed the bridge cannot
-  read commands. Commands are signed, but not encrypted.
-  [What that means for you](doc/user/en/security.md).
 
 ## [1.3.0] — 2026-08-21
 

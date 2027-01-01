@@ -75,6 +75,16 @@ async function test(name, fn) {
     assertEqual(all[1].wsBase(),    'ws://guest.test:80',          'ws for preferHttps=false + scheme=http');
   });
 
+  await test('IPv6 address gets brackets in the URL', async () => {
+    const make = (o) => new MiniserverConfig({ host: 'fd00::12', portHttp: 80, portHttps: 443, scheme: 'http', ...o });
+    assertEqual(make().httpsBase(), 'http://[fd00::12]:80', 'http');
+    assertEqual(make().wsBase(),    'ws://[fd00::12]:80',   'ws');
+    assertEqual(make({ preferHttps: true }).httpsBase(), 'https://[fd00::12]:443', 'https');
+    assertEqual(make({ preferHttps: true }).wsBase(),    'wss://[fd00::12]:443',   'wss');
+    assertEqual(make({ host: '[fd00::12]' }).httpsBase(), 'http://[fd00::12]:80', 'existing brackets are kept');
+    assertEqual(make().host, 'fd00::12', 'host itself is unchanged');
+  });
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
 })();
