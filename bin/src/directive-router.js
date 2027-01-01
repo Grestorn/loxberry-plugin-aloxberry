@@ -1529,8 +1529,12 @@ class DirectiveRouter {
       // favorites. So we do not expose Source for V2 — a future
       // Audioserver-direct integration is tracked in
       // doc/user/*/devices.md ("Audioserver (AudioZoneV2) favorites").
+      // Same duplicate rule as the light moods (issue #9): a favorite saved
+      // twice ("Ö3", "Ö3") would make Alexa drop the whole Discover.Response.
       const sources = (control.type === 'AudioZone')
-        ? this._resolveSourceList(endpoint)
+        ? this._advertisable(endpoint, 'Audio.Source',
+            this._resolveSourceList(endpoint).map((s) => ({ id: s.slot, name: s.name })))
+            .map((m) => ({ slot: m.id, name: m.name }))
         : [];
       if (sources.length > 0) {
         caps.push({
@@ -1575,7 +1579,9 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlRadio = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlRadio?.type === 'Radio') {
-        const outputs = this._resolveRadioOutputs(endpoint);
+        // Two outputs with the same name, or an output named like the All-Off
+        // label, would break the whole Discovery (issue #9). First one wins.
+        const outputs = this._advertisable(endpoint, 'Radio', this._resolveRadioOutputs(endpoint));
         if (outputs && outputs.length > 0) {
           caps.push({
             type: 'AlexaInterface',
@@ -1634,8 +1640,17 @@ class DirectiveRouter {
         ctrlBs.type === 'InfoOnlyDigital'
       );
       if (isBinary) {
-        const labelActive   = (endpoint.modeLabelActive   || '').trim() || 'Active';
-        const labelInactive = (endpoint.modeLabelInactive || '').trim() || 'Inactive';
+        let labelActive   = (endpoint.modeLabelActive   || '').trim() || 'Active';
+        let labelInactive = (endpoint.modeLabelInactive || '').trim() || 'Inactive';
+        // Two labels that sound the same ("Ja" / "Ja") would break the whole
+        // Discovery (issue #9). Dropping one of the two states makes no sense
+        // here, so both go back to the defaults.
+        if (spokenNameKey(labelActive) === spokenNameKey(labelInactive)) {
+          this.log.info({ endpointId: endpoint.endpointId, labelActive, labelInactive },
+            'ModeController: both state labels sound the same, advertising "Active" / "Inactive"');
+          labelActive = 'Active';
+          labelInactive = 'Inactive';
+        }
         caps.push({
           type: 'AlexaInterface',
           interface: 'Alexa.ModeController',
@@ -1691,7 +1706,10 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlSeq = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlSeq?.type === 'Sequential') {
-        const seqs = this._resolveSequences(endpoint);
+        // A sequence named "None" (the synthesized stop slot keeps its name)
+        // or two sequences with the same name would break the whole
+        // Discovery (issue #9). First one wins.
+        const seqs = this._advertisable(endpoint, 'Sequence', this._resolveSequences(endpoint));
         if (seqs && seqs.length > 0) {
           caps.push({
             type: 'AlexaInterface',
@@ -1736,7 +1754,9 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlVent = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlVent?.type === 'Ventilation') {
-        const modes = this._resolveVentModeList(endpoint);
+        // Two modes with the same name would break the whole Discovery
+        // (issue #9). First one wins.
+        const modes = this._advertisable(endpoint, 'Ventilation', this._resolveVentModeList(endpoint));
         if (modes && modes.length > 0) {
           caps.push({
             type: 'AlexaInterface',
@@ -1782,7 +1802,11 @@ class DirectiveRouter {
     if (endpoint.capabilities?.includes('ModeController')) {
       const ctrlAc = this.structureCache?.getControl(endpoint.uuid);
       if (ctrlAc?.type === 'ACControl') {
-        const fanSlots = this._resolveACFanSpeedSlots(endpoint) || [];
+        // Two speeds with the same name would break the whole Discovery
+        // (issue #9). First one wins, the slot numbers stay as they are.
+        const fanSlots = this._advertisable(endpoint, 'AC.FanSpeed',
+          (this._resolveACFanSpeedSlots(endpoint) || []).map((s) => ({ id: s.slot, name: s.name })))
+          .map((m) => ({ slot: m.id, name: m.name }));
         if (fanSlots.length > 0) {
           caps.push({
             type: 'AlexaInterface',
@@ -3510,6 +3534,21 @@ class DirectiveRouter {
     const intervalSec = Math.max(1, Math.round(hours * 3600));
     const clampedSpeed = clamp(Math.round(speed), 0, 100);
     return `setTimer/${intervalSec}/${clampedSpeed}/${modeId}/${VENT_TIMER_PROFILE_MANUAL}`;
+  }
+
+  // Apply advertisableModes() to a ModeController list ([{id, name}]) and log
+  // what was left out. Alexa rejects a Discover.Response silently and for
+  // ALL devices when two modes of one controller share a friendlyName
+  // (issues #2 and #9), so every ModeController goes through the same rule
+  // as the light moods. Returns the input unchanged when it is not an array.
+  _advertisable(endpoint, kind, modes) {
+    if (!Array.isArray(modes)) return modes;
+    const { kept, dropped } = advertisableModes(modes);
+    if (dropped.length > 0) {
+      this.log.info({ endpointId: endpoint.endpointId, kind, dropped },
+        'ModeController: not advertising hidden ("-"), unspeakable or duplicate mode names');
+    }
+    return kept;
   }
 
   // ----- Radio + ValueSelector state resolvers ----------------------------
