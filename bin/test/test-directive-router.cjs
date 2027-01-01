@@ -1046,6 +1046,24 @@ function newRouter(endpoints, opts) {
     eq(mock.calls[0].command, '40', '30 + 10 → 40');
   });
 
+  await test('Dimmer TurnOn/TurnOff → lowercase `on`/`off`, whatever the position (#7)', async () => {
+    for (const position of [0, 75]) {
+      for (const [name, command, state] of [['TurnOn', 'on', 'ON'], ['TurnOff', 'off', 'OFF']]) {
+        const { router, mock } = dimmerRouter(dimmerEnv({ position }));
+        const resp = await router.handle({
+          header: { namespace: 'Alexa.PowerController', name, payloadVersion: '3',
+                    messageId: 'mdimp', correlationToken: 'ct' },
+          endpoint: { endpointId: 'alexa-dim-uuid', scope: { type: 'BearerToken', token: 't' } },
+          payload: {},
+        });
+        eq(mock.calls.length, 1, `${name} at ${position}: one Loxone command`);
+        eq(mock.calls[0]?.command, command, `${name} at ${position} → ${command}`);
+        const power = resp?.context?.properties?.find((p) => p.namespace === 'Alexa.PowerController');
+        eq(power?.value, state, `${name} at ${position}: response reports ${state}`);
+      }
+    }
+  });
+
   async function dimmerReport(env) {
     const { router } = dimmerRouter(env);
     const resp = await router.handle({

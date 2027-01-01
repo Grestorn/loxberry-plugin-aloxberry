@@ -1971,6 +1971,10 @@ class DirectiveRouter {
         // command exists but we never want that — toggle isn't idempotent
         // (re-sending TurnOn on an already-on AC would turn it off).
         command = targetOn ? 'on' : 'off';
+      } else if (ctrl?.type === 'Dimmer') {
+        // Dimmer: lowercase per v17 Structure File p.59. "on" sets the last
+        // known position; the Miniserver remembers it itself (issue #7).
+        command = targetOn ? 'on' : 'off';
       } else if (ctrl?.type === 'Ventilation') {
         // Ventilation has no on/off command. "TurnOn" = cancel any manual
         // timer and let the block return to its automatic logic.
