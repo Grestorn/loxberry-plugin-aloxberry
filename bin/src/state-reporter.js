@@ -121,20 +121,23 @@ const ALEXA_NAMESPACE_TO_CAPABILITY = {
 };
 
 class StateReporter {
-  constructor({ structure, devicesConfig, stateCache, bridgeClient, identity, log }) {
+  constructor({ structure, devicesConfig, stateCache, bridgeClient, identityRef, log }) {
     this.structure    = structure;
     this.devicesConfig = devicesConfig;
     this.stateCache   = stateCache;
     this.bridgeClient = bridgeClient;
-    this.identity     = identity;
+    // Mutable holder { current }, shared with local-http: "kill all pairings"
+    // swaps `current`, and reports signed with the old identity reach nobody.
+    this.identityRef  = identityRef;
     this.log          = log.child({ component: 'state-reporter' });
 
     // stateUuid → { controlUuid, stateName, type }
-    // Rebuilt whenever devices.json changes (chokidar watch in DevicesConfig).
+    // Rebuilt whenever devices.json changes (chokidar watch in DevicesConfig)
+    // or a new structure arrives from the Miniserver.
     this._reverseIndex = new Map();
 
     this._onCacheChange  = this._onCacheChange.bind(this);
-    this._onDevicesChange = () => this._buildIndex();
+    this._rebuildIndex   = () => this._buildIndex();
 
     // Aggregate liveness counters. We deliberately do NOT log per cache
     // event (fires on every Miniserver state push — far too chatty). Instead
@@ -155,7 +158,8 @@ class StateReporter {
   start() {
     this._buildIndex();
     this.stateCache.on('change', this._onCacheChange);
-    this.devicesConfig.on('change', this._onDevicesChange);
+    this.devicesConfig.on('change', this._rebuildIndex);
+    this.structure.on('refreshed', this._rebuildIndex);
     // Once-a-minute aggregate heartbeat (DEBUG — operator opts in when
     // diagnosing). unref'd so it can't keep a dying process alive. Always
     // emitted, including zero windows: a sudden `total=0` is exactly the
@@ -177,7 +181,8 @@ class StateReporter {
 
   stop() {
     this.stateCache.off('change', this._onCacheChange);
-    this.devicesConfig.off('change', this._onDevicesChange);
+    this.devicesConfig.off('change', this._rebuildIndex);
+    this.structure.off('refreshed', this._rebuildIndex);
     if (this._cacheStatsTimer) {
       clearInterval(this._cacheStatsTimer);
       this._cacheStatsTimer = null;
@@ -1323,15 +1328,16 @@ class StateReporter {
   }
 
   _dispatch(changeReport) {
+    const identity = this.identityRef.current;
     const timestamp = Date.now();
     // Sign the canonical-string form so the Lambda can verify byte-for-byte.
     // The bridge ships this string opaquely; nothing between us and the
     // Lambda re-serializes it.
     const body = JSON.stringify({
-      bridgeUserId: this.identity.userId,
+      bridgeUserId: identity.userId,
       changeReport,
     });
-    const signature = createHmac('sha256', this.identity.skillSecretBytes)
+    const signature = createHmac('sha256', identity.skillSecretBytes)
       .update(`${timestamp}\n${body}`)
       .digest('hex');
 
