@@ -13,6 +13,8 @@ across the four release artifacts (plugin, daemon, bridge, AWS Lambdas).
 
 ## [Unreleased]
 
+## [1.5.1] — 2027-01-01
+
 ### Added
 - **Loxone saunas (`Sauna`) can be controlled with Alexa**: switch off with
   drying phase, set or adjust the target temperature, ask for the current
